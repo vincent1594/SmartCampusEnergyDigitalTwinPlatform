@@ -29,13 +29,14 @@ const TARGETS: { value: TreeTarget; label: string }[] = [
 // compact (深度 ≥4):節點只標分支 + kW,天數/增減/判斷問題留給 tooltip,避免文字互疊
 function toEchartsTree(n: TreeNode, compact: boolean): object {
   const head = n.edge ? `{edge|${n.edge}}\n` : "";
-  const body = compact ? `{val|${kw(n.value_kw)}}` : `{val|${kw(n.value_kw)}}\n{sub|${n.samples} 天 · ${pct(n.diff_pct)}}`;
+  const root = !n.edge;   // 根節點 = 全期平均 (增減恆為 0,改標「全期平均」)
+  const body = compact ? `{val|${kw(n.value_kw)}}` : `{val|${kw(n.value_kw)}}\n{sub|${n.samples} 天 · ${root ? "全期平均" : pct(n.diff_pct)}}`;
   const q = n.split && !compact ? `\n{q|${n.split}}` : "";
   return {
     name: String(n.id),
     value: n.value_kw,
     raw: n,
-    itemStyle: { color: diverge(n.diff_pct), borderColor: "#fff", borderWidth: 2 },
+    itemStyle: { color: root ? "#8c8c8c" : diverge(n.diff_pct), borderColor: "#fff", borderWidth: 2 },
     symbolSize: n.children.length ? 12 : 16,
     label: { formatter: head + body + q },
     children: n.children.map((c) => toEchartsTree(c, compact)),
@@ -48,6 +49,7 @@ export default function TreeAnalysis() {
   const [depth, setDepth] = useState(3);
   const [semweek, setSemweek] = useState(true);
   const [d, setD] = useState<TA>();
+  const [treeKey, setTreeKey] = useState(0);   // 每份新樹資料 +1 → 圖表整張重建
   const [loading, setLoading] = useState(true);
   const [leaf, setLeaf] = useState<number | null>(null);
 
@@ -55,7 +57,7 @@ export default function TreeAnalysis() {
     setLoading(true);
     setLeaf(null);
     api.tree(target, feeder, depth, semweek)
-      .then(setD)
+      .then((r) => { setD(r); setTreeKey((k) => k + 1); })
       .catch((e) => message.error(String(e.message ?? e)))
       .finally(() => setLoading(false));
   }, [target, feeder, depth, semweek]);
@@ -257,7 +259,8 @@ export default function TreeAnalysis() {
           <Card size="small" style={{ flex: 1.25, minHeight: 0 }} styles={{ body: { padding: 6, height: "calc(100% - 39px)" } }}
             title={<span className="cmd-accentbar">決策樹:{d.series_name} · {d.target_label}</span>}
             extra={<span style={{ fontSize: 11, color: "#999" }}>節點色:<span style={{ color: "#0958d9" }}>藍</span>=低於全期平均、<span style={{ color: "#cf1322" }}>紅</span>=高於;可拖曳縮放</span>}>
-            {treeOption && <ReactECharts theme="bg" option={treeOption} style={{ height: "100%" }} notMerge />}
+            {/* key 隨參數變 → 換樹時整張重建:ECharts tree 原地換資料會殘留舊樹的連線 (如深度 3→2 留下懸空線段) */}
+            {treeOption && <ReactECharts key={treeKey} theme="bg" option={treeOption} style={{ height: "100%" }} notMerge />}
           </Card>
           <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "1.3fr 1fr", gap: 10 }}>
             <Card size="small" title={<span className="cmd-accentbar">每日實測 vs 決策樹規則值</span>} style={{ minHeight: 0 }} styles={{ body: { padding: 6, height: "calc(100% - 39px)" } }}>
