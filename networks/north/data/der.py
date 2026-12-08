@@ -11,7 +11,8 @@
   - ess → pp.create_storage,基準情境待機 (p=0)
   - gen → pp.create_sgen(type="LPG"),基準情境停用 (備用)
   - 微電網所在棟 (MICROGRID_BUILDINGS) 的太陽能改由 sgen 供給:負載加回太陽能出力 (= 實際用電),
-    母線淨功率不變。其他棟 (L/M/P) 的太陽能維持於 pv.py 從負載扣除。
+    母線淨功率 = 用電 − PV。其他棟 (L/M/P) 的太陽能於 pv.py 從負載扣除。
+  - 2023 實測情境 pv_factor = 0 (當年 PV 未影響校內電錶,儲能 2025-10-31 才竣工);PV/儲能出力只出現在規劃模擬。
 """
 
 SOURCE_DOC = "竣工圖 ESS-2.1 (2025-10-31)"

@@ -23,7 +23,7 @@ from networks.north.data.ems_loads import compute_ems_loads, compute_ems_profile
 from networks.north.data.der import MICROGRID_SITES, MICROGRID_BUILDINGS, pv_device_kw
 from networks.north.data.pv import pv_output_by_load
 
-# 會從負載「淨扣」太陽能的負載法 (EMS 實測為淨台電用電)。微電網棟在這些法下要把 PV 加回、改由 sgen 供給。
+# 會從負載「淨扣」太陽能的負載法 (各棟淨台電 = 用電 − PV)。微電網棟在這些法下要把 PV 加回、改由 sgen 供給。
 PV_NETTED_METHODS = {"ems", "ems_profile", "xgboost", "xgboost_profile"}
 MICROGRID_BY_LV_BUS = {s["lv_bus"]: s for s in MICROGRID_SITES}
 

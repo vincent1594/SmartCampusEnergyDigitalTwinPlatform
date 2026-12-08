@@ -137,7 +137,7 @@ SCENARIOS = {
     "S0":   {"period": "EMS實測尖峰日 2023/06/08 14:00 (抄表抖動平滑)", "load_kw": None, "method": "ems",
              "timestamp": "2023-06-08 14:00", "pv_factor": 0.0},     # 全期實測尖峰(平滑後 3,512 kW;原始逐時 4,220 為抖動高點)
     "S1":   {"period": "2023/03/01 半尖峰", "load_kw": 1860.0, "method": "xgboost_profile",
-             "timestamp": "2023-03-01 14:00", "pv_factor": 0.4},      # 3月冬陽,較低
+             "timestamp": "2023-03-01 14:00", "pv_factor": 0.0},      # 2023 實測未受 PV 影響 (見 pv.py),不套 PV
     "S1.1": {"period": "2026年6月8號 14:00", "load_kw": 3400.0, "method": "xgboost_profile",
              "timestamp": "2026-06-08 14:00", "pv_factor": 0.75},     # 夏季午後,日照強
     "S1.2": {"period": "2026年6月8號 09:00", "load_kw": 2470.0, "method": "xgboost_profile",
