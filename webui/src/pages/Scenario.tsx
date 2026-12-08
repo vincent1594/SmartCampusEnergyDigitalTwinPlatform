@@ -6,6 +6,7 @@ import type { BuildingSummary, DashboardSummary, FeederDetail, PlanSimulateResul
 import SingleLineSvg from "../components/SingleLineSvg";
 import EquipmentCheckTable from "../components/EquipmentCheckTable";
 import StudyCaseCompare from "../components/StudyCaseCompare";
+import N1ContingencyTable from "../components/N1ContingencyTable";
 import { useStudyCases } from "../lib/studyCases";
 import { checkSummary, buildChecks } from "../lib/equipmentCheck";
 import CampusMapStatic, { type MapMarker } from "../components/CampusMapStatic";
@@ -68,7 +69,7 @@ export default function Scenario() {
   const [pvf, setPvf] = useState<number>(0.8);     // 太陽能出力係數
 
   // 中間區檢視:地圖 / 單線圖 / 設備檢核 / 方案比較 (仿商用軟體的 Study Case 工作流程)
-  const [view, setView] = useState<"map" | "sld" | "check" | "cases">("map");
+  const [view, setView] = useState<"map" | "sld" | "check" | "n1" | "cases">("map");
   const [graph, setGraph] = useState<TopologyGraph>();
   const [runDesc, setRunDesc] = useState<{ kind: string; desc: string } | null>(null);   // 最近一次模擬的設定摘要 (存方案用)
   const [caseName, setCaseName] = useState("");
@@ -319,7 +320,7 @@ export default function Scenario() {
         title={
           <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
             <Segmented size="small" value={view} onChange={(v) => setView(v as typeof view)}
-              options={[{ label: "地圖", value: "map" }, { label: "單線圖", value: "sld" }, { label: "設備檢核", value: "check" }, { label: `方案比較${studies.items.length ? `(${studies.items.length})` : ""}`, value: "cases" }]} />
+              options={[{ label: "地圖", value: "map" }, { label: "單線圖", value: "sld" }, { label: "設備檢核", value: "check" }, { label: "N-1 掃描", value: "n1" }, { label: `方案比較${studies.items.length ? `(${studies.items.length})` : ""}`, value: "cases" }]} />
             <span style={{ fontSize: 12, color: active ? "#d46b08" : "#999", fontWeight: 600 }}>{active ? "模擬後" : "現況"}</span>
             {/* 電網切換 (南/北),與地圖頁一致;南電錶模型開發中就近標示 */}
             {netList.map((n) => (
@@ -345,6 +346,11 @@ export default function Scenario() {
         {view === "check" && mapResult && (
           <div style={{ flex: 1, minHeight: 0, padding: 4 }}>
             <EquipmentCheckTable pf={active ? active.scenario : mapResult} before={active?.base} title={`${netName} · ${active ? `模擬後(${runDesc?.kind ?? ""})` : "現況"}`} />
+          </div>
+        )}
+        {view === "n1" && (
+          <div style={{ flex: 1, minHeight: 0, padding: 4 }}>
+            <N1ContingencyTable net={currentNet} netName={netName} />
           </div>
         )}
         {view === "cases" && (
