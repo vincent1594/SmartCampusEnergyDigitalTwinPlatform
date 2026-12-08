@@ -1,5 +1,5 @@
 // 規劃模擬:左側選分析功能 (潮流 what-if / 新增建物 / 短路 / N-1) → 設參數執行 → 中間地圖疊加結果、右側顯示結果。
-import { Button, Card, DatePicker, Divider, Empty, Input, InputNumber, Select, Slider, Spin, Tag, Tooltip, message } from "antd";
+import { Button, Card, Divider, Empty, Input, InputNumber, Select, Slider, Spin, Tag, Tooltip, message } from "antd";
 import { useEffect, useMemo, useState } from "react";
 import { api, getNetwork, setNetwork } from "../api/client";
 import type { BuildingSummary, DashboardSummary, FeederDetail, N1Report, PlanSimulateResult, PowerFlowResult, ScenarioComparison, ScenarioRequest, ShortCircuitParams, ShortCircuitReport, TransformerDetail } from "../api/types";
@@ -14,7 +14,7 @@ import { appendTransformer, KVA_OPTIONS, LV_OPTIONS, newPlanBuilding, PLAN_COLOR
 type StudyMode = "scenario" | "plan" | "sc" | "n1";
 // 左側分析功能選單 (仿商用電力分析軟體);soon = 規劃中,先顯示但不可點
 const STUDIES: { key: string; icon: string; label: string; desc: string; soon?: boolean }[] = [
-  { key: "scenario", icon: "⚡", label: "潮流分析", desc: "時間點預測、手動 what-if" },
+  { key: "scenario", icon: "⚡", label: "潮流分析", desc: "負載 / 容量 / 線長 what-if" },
   { key: "plan", icon: "🏢", label: "新增建物", desc: "規劃建物與變壓器" },
   { key: "sc", icon: "💥", label: "短路分析", desc: "IEC 60909 遮斷容量檢核" },
   { key: "n1", icon: "🔌", label: "N-1 事故", desc: "單一設備故障影響排名" },
@@ -71,7 +71,6 @@ export default function Scenario() {
 
   const [cmp, setCmp] = useState<ScenarioComparison | null>(null);
   const [running, setRunning] = useState(false);
-  const [ts, setTs] = useState<string>();          // 模擬時間點 "YYYY-MM-DD HH:mm"
 
   const [networks, setNetworks] = useState<{ id: string; name: string }[]>([]);   // 可切換電網 (南/北)
   const [currentNet, setCurrentNet] = useState(getNetwork());                       // 當前電網 (state → 切換重抓重繪,不刷頁)
@@ -132,7 +131,7 @@ export default function Scenario() {
 
   // 切換電網 (含首載) → 重抓該網 base 資料;先清掉上一網的模擬結果/情境/手動 what-if 選擇,避免殘留。
   useEffect(() => {
-    setCmp(null); setScenario(null); setTs(undefined);
+    setCmp(null); setScenario(null);
     setZone(undefined); setZoneKw(null); setTr(undefined); setTrKva(null); setFd(undefined); setFdM(null);
     setSelPlan(null); setPlacing(false); setPlanCmp(null);
     setScRes(null); setScSel(null); setN1Res(null); setN1Sel(null);
@@ -140,14 +139,6 @@ export default function Scenario() {
       .then(([d, p, b, t, f]) => { setBase(d); setBasePf(p); setBuildings(b); setTrafos(t); setFeeders(f); setTotal(d.total_load_kw); })
       .catch((e) => message.error(String(e.message ?? e)));
   }, [currentNet]);   // eslint-disable-line react-hooks/exhaustive-deps
-
-  const runForecast = () => {
-    if (!ts) { message.warning("請先選擇模擬時間點"); return; }
-    setRunning(true);
-    api.runForecast({ timestamp: ts, pv_factor: 0 })   // 不計太陽能:與 2023 實測基準一致;PV 建置年份/併網方式待確認
-   .then((c) => { setCmp(c); setScenario(c.scenario, "whatif", currentNet, `預測 ${ts}`); })
-      .catch((e) => message.error(String(e.message ?? e))).finally(() => setRunning(false));
-  };
 
   // 區域彙總(棟別 → 該區所有負載 + 現況總和)
   const zones = useMemo(() => {
@@ -182,7 +173,7 @@ export default function Scenario() {
     setRunning(true);
     api.runScenario(req).then((c) => { setCmp(c); setScenario(c.scenario, "whatif", currentNet, "情境模擬"); }).catch((e) => message.error(String(e.message ?? e))).finally(() => setRunning(false));
   };
-  const reset = () => { setTotal(base?.total_load_kw ?? 0); setZone(undefined); setZoneKw(null); setTr(undefined); setTrKva(null); setFd(undefined); setFdM(null); setCmp(null); setScenario(null); setTs(undefined); };
+  const reset = () => { setTotal(base?.total_load_kw ?? 0); setZone(undefined); setZoneKw(null); setTr(undefined); setTrKva(null); setFd(undefined); setFdM(null); setCmp(null); setScenario(null); };
 
   const shown = cmp ? cmp.scenario : basePf;
   const mapResult = mode === "plan" && planCmp ? planCmp.scenario : mode === "scenario" ? shown : basePf;   // 加入模擬後,既有建物依新潮流重新上色
@@ -292,16 +283,9 @@ export default function Scenario() {
 
         {mode === "scenario" && (
         <>
-        <div style={{ color: "#888", fontSize: 12, marginBottom: 4 }}>模擬時間點(XGBoost 預測)</div>
-        <DatePicker showTime format="YYYY-MM-DD HH:mm" size="small" style={{ width: "100%", marginBottom: 6 }}
-          placeholder="選日期 + 時段" minuteStep={30}
-          onChange={(_, ds) => setTs(typeof ds === "string" ? ds : undefined)} />
         <div style={{ color: "#999", fontSize: 11.5, lineHeight: 1.5, marginBottom: 6 }}>
-          目前不計太陽能(建置年份與併網方式待確認;之後改依日射量計算)。
+          以平台基準(實測尖峰)為起點,調整負載、變壓器容量或饋線長度後重算潮流。
         </div>
-        <Button type="primary" block loading={running} onClick={runForecast}>預測並模擬</Button>
-
-        <Divider style={{ margin: "8px 0" }} orientation="left" plain>手動 what-if</Divider>
         <div style={{ color: "#888", fontSize: 12, marginBottom: 2 }}>總負載</div>
         <InputNumber size="small" style={{ width: "100%" }} addonAfter="kW" value={Math.round(total)} onChange={(v) => setTotal(v ?? 0)} />
         <Slider min={base.total_load_kw ? 500 / base.total_load_kw : 0.1} max={3} step={0.05} value={base.total_load_kw ? total / base.total_load_kw : 1} style={{ margin: "2px 4px 20px" }}

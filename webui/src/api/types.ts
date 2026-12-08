@@ -314,10 +314,6 @@ export interface PlanSimulateResult {
   warnings: string[];
 }
 
-export interface ForecastRequest {
-  timestamp: string;       // "YYYY-MM-DD HH:MM"
-  pv_factor?: number;      // 太陽能出力係數
-}
 
 // ---------- 需量 / 契約容量 (營繕組) ----------
 export interface DemandStatus {

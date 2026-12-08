@@ -16,7 +16,6 @@ import type {
   MonthlyBill,
   TariffInfo,
   PowerFlowResult,
-  ForecastRequest,
   RecentVisit,
   ReplacementEconomicsReport,
   PlanSimulateRequest,
@@ -128,7 +127,6 @@ export const api = {
   topology: () => get<TopologyGraph>(napi("/topology")),
   powerflow: () => get<PowerFlowResult>(napi("/powerflow")),
   runScenario: (req: ScenarioRequest) => post<ScenarioComparison>(napi("/scenario/run"), req),
-  runForecast: (req: ForecastRequest) => post<ScenarioComparison>(napi("/scenario/forecast"), req),
   planSimulate: (req: PlanSimulateRequest) => post<PlanSimulateResult>(napi("/scenario/plan-simulate"), req),
   // 日曲線 24h 快照:未指定日期 = 尖峰日 (北網有預算好的靜態檔,瞬間);指定日期或其餘網走 API
   forecastDay: async (date?: string): Promise<{ date: string; peak_hour: number; snapshots: PowerFlowResult[] }> => {

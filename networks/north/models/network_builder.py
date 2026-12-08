@@ -24,7 +24,7 @@ from networks.north.data.der import MICROGRID_SITES, MICROGRID_BUILDINGS, pv_dev
 from networks.north.data.pv import pv_output_by_load
 
 # 會從負載「淨扣」太陽能的負載法 (各棟淨台電 = 用電 − PV)。微電網棟在這些法下要把 PV 加回、改由 sgen 供給。
-PV_NETTED_METHODS = {"ems", "xgboost"}
+PV_NETTED_METHODS = {"ems"}
 MICROGRID_BY_LV_BUS = {s["lv_bus"]: s for s in MICROGRID_SITES}
 
 # 配置日誌
@@ -47,20 +47,15 @@ def build_network_s1_baseline():
     logger.info("開始構建 S1 Baseline PandaPower 網路")
     logger.info("=" * 70)
 
-    # 負載分配: ems = EMS 實測各饋線 (平台基準);xgboost = XGBoost 預測各饋線 (規劃模擬時間點預測)
+    # 負載分配: ems = EMS 實測各饋線 (平台基準)
     preset_loads = None
     load_scale = 1.0   # 負載點不在 preset 時沿用 load_data 原值
-    if SYSTEM_LOAD_METHOD == "xgboost":
-        from networks.north.analysis.xgb_forecast import compute_xgb_loads
-        preset_loads = compute_xgb_loads(SYSTEM_LOAD_TIMESTAMP, SYSTEM_PV_FACTOR)
-        logger.info(f"負載基礎: XGBoost 預測各饋線 @ {SYSTEM_LOAD_TIMESTAMP} (PV×{SYSTEM_PV_FACTOR}),"
-                    f"總量 {sum(preset_loads.values()):.0f} kW")
-    elif SYSTEM_LOAD_METHOD == "ems":
+    if SYSTEM_LOAD_METHOD == "ems":
         preset_loads = compute_ems_loads(SYSTEM_LOAD_TIMESTAMP, SYSTEM_PV_FACTOR)
         logger.info(f"負載基礎: EMS 實測各饋線 @ {SYSTEM_LOAD_TIMESTAMP} (PV×{SYSTEM_PV_FACTOR}),"
                     f"總量 {sum(preset_loads.values()):.0f} kW")
     else:
-        raise ValueError(f"未知的負載算法: {SYSTEM_LOAD_METHOD} (平台只支援 ems / xgboost)")
+        raise ValueError(f"未知的負載算法: {SYSTEM_LOAD_METHOD} (平台只支援 ems)")
     
     # 微電網棟 (D/Z):preset_loads 已把其 PV 淨扣 → 加回 (負載 = 實際用電),由 sgen 供給,母線淨功率不變。
     pv_netted = preset_loads is not None and SYSTEM_LOAD_METHOD in PV_NETTED_METHODS

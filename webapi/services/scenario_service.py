@@ -101,28 +101,6 @@ def forecast_day_options() -> dict:
     return _day_opts_cache[base.network_id]
 
 
-def _build_net_at(timestamp: str, pv_factor: float):
-    """暫時覆寫 builder 常數,以 XGBoost 預測該時刻負載建一個 net,再還原(base 不受影響)。"""
-    saved = (_nb.SYSTEM_LOAD_METHOD, _nb.SYSTEM_LOAD_TIMESTAMP, _nb.SYSTEM_PV_FACTOR)
-    try:
-        _nb.SYSTEM_LOAD_METHOD = "xgboost"          # 直接預測各饋線實際負載
-        _nb.SYSTEM_LOAD_TIMESTAMP = timestamp
-        _nb.SYSTEM_PV_FACTOR = pv_factor
-        return _nb.build_network_s1_baseline()
-    finally:
-        _nb.SYSTEM_LOAD_METHOD, _nb.SYSTEM_LOAD_TIMESTAMP, _nb.SYSTEM_PV_FACTOR = saved
-
-
-def run_forecast(timestamp: str, pv_factor: float = 0.0) -> ScenarioComparison:
-    base = state.get_base()
-    base_result = state.get_base_result()
-    ck = f"{timestamp}|{pv_factor}"
-    if ck not in _forecast_cache:
-        net = _build_net_at(timestamp, pv_factor)
-        _forecast_cache[ck] = solve_net(base.model, net, _build_index(net))
-    return ScenarioComparison(base=base_result, scenario=_forecast_cache[ck])  # type: ignore[arg-type]
-
-
 def run_forecast_day(date: str | None = None, pv_factor: float | None = None) -> dict:
     """校園總攬日曲線:預設取作用中電網 provider 的「歷史尖峰日」,以 24h 實測重算。
     北:EMS 饋線實測;南:EMS 電錶實測 (對應見 networks/south/data/meter_map.py)。
