@@ -83,6 +83,33 @@ def list_networks():
     return _list()
 
 
+_campus_day_cache: dict = {}
+
+
+@app.get("/api/campus/day-curve", tags=["networks"])
+def campus_day_curve():
+    """全校 (各網合計) 日負載曲線可選日期:各網 24h 皆有實測的共同日子,附合計 (同時) 尖峰。
+    default = 合計尖峰最高、且任一網皆未經清洗修正的那天 (全校總覽雙曲線的基準日)。"""
+    if "v" not in _campus_day_cache:
+        import pandas as pd
+        from networks.registry import PROVIDERS
+        provs = [p for p in PROVIDERS.values() if hasattr(p, "hourly_total")]
+        tot = pd.concat({p.NETWORK_ID: p.hourly_total() for p in provs}, axis=1).dropna()
+        adj = set().union(*(p.adjusted_days() for p in provs))
+        campus = tot.sum(axis=1)
+        days = []
+        for day, s in campus.groupby(campus.index.normalize()):
+            if len(s) != 24:
+                continue
+            d = day.strftime("%Y-%m-%d")
+            days.append({"date": d, "peak_kw": round(float(s.max()), 1), "peak_hour": int(s.idxmax().hour),
+                         "adjusted": d in adj})
+        ok = [x for x in days if not x["adjusted"]] or days
+        _campus_day_cache["v"] = {"default": max(ok, key=lambda x: x["peak_kw"])["date"], "days": days,
+                                  "networks": [p.NETWORK_ID for p in provs]}
+    return _campus_day_cache["v"]
+
+
 @app.get("/api/health", tags=["health"])
 def health():
     from webapi.db import is_postgres

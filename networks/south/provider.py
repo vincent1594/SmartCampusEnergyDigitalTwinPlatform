@@ -88,8 +88,19 @@ def meter_label_of(trafo: str) -> str | None:
     return _m(trafo)
 
 
+def hourly_total():
+    """逐時系統總負載 kW (= Σ14 台變壓器,EMS 電錶實測,清洗+平滑後)。"""
+    from networks.south.data.meter_loads import system_total
+    return system_total()
+
+
+def adjusted_days() -> set:
+    """資料經清洗修正的日子 (補傳攤回/短斷線補值/內插/H2 暫代)。"""
+    from networks.south.data.meter_loads import quality_report
+    return set(quality_report()["adjusted_days"])
+
+
 def day_options() -> list[dict]:
-    """日負載曲線可選日期:24 小時皆有實測的日子。adjusted=該日資料經清洗修正 (補傳攤回/短斷線補值/內插)。"""
+    """日負載曲線可選日期:24 小時皆有實測的日子。adjusted=該日資料經清洗修正。"""
     from networks.north.provider import _day_options
-    from networks.south.data.meter_loads import quality_report, system_total
-    return _day_options(system_total(), set(quality_report()["adjusted_days"]))
+    return _day_options(hourly_total(), adjusted_days())

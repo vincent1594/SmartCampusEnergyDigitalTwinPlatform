@@ -178,3 +178,12 @@ def test_south_h2_not_double_counted():
     live = sm["PM_H201"].notna()
     assert (tf["TR_H2"][live] - sm["PM_H201"][live]).abs().max() < 1e-9
     assert ml.peak_day() not in ml.quality_report()["adjusted_days"]
+
+
+def test_campus_day_curve(client):
+    """全校日曲線:共同日子、預設 = 合計尖峰日 (與從哪個電網進入無關)。"""
+    d = client.get("/api/campus/day-curve").json()
+    days = {x["date"]: x for x in d["days"]}
+    assert d["default"] in days and not days[d["default"]]["adjusted"]
+    assert d["default"] == "2023-05-30" and days[d["default"]]["peak_hour"] == 14
+    assert len(days) == 122

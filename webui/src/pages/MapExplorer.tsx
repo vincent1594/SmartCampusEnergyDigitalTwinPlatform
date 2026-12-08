@@ -3,7 +3,7 @@ import Table from "../components/ResizableTable";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, getNetwork, setNetwork } from "../api/client";
-import type { BuildingSummary, BusFlow, DashboardSummary, DayOptions, PowerFlowResult, TopologyGraph, TransformerDetail } from "../api/types";
+import type { BuildingSummary, BusFlow, DashboardSummary, DayOption, DayOptions, PowerFlowResult, TopologyGraph, TransformerDetail } from "../api/types";
 import CampusMapStatic, { type MapMarker } from "../components/CampusMapStatic";
 import FeedbackButton from "../components/FeedbackButton";
 import FocusPanel from "../components/FocusPanel";
@@ -119,7 +119,13 @@ export default function MapExplorer() {
   const [otherOpts, setOtherOpts] = useState<DayOptions>();
   const [otherSnaps, setOtherSnaps] = useState<PowerFlowResult[]>();
   const [otherLoading, setOtherLoading] = useState(false);
-  const otherDayCache = useRef<Record<string, PowerFlowResult[]>>({});   // `${net}|${date}` → 24h 快照
+  const otherDayCache = useRef<Record<string, PowerFlowResult[]>>({});   // `${net}|${date}` → 24h 快照 (兩網共用)
+  // 全校模式固定基準:全校合計尖峰日 (與從哪個電網進入無關);使用者在全校模式選的日期也存這裡,兩網共用
+  const [campusOpts, setCampusOpts] = useState<{ default: string; days: DayOption[] }>();
+  const [campusDate, setCampusDate] = useState<string>();
+  useEffect(() => {
+    api.campusDayCurve().then((c) => { setCampusOpts(c); setCampusDate((d) => d ?? c.default); }).catch(() => undefined);
+  }, []);
   useEffect(() => {
     if (!otherNet) return;
     const c = optsCache.current[otherNet];
@@ -140,8 +146,9 @@ export default function MapExplorer() {
       .finally(() => { if (alive) setOtherLoading(false); });
     return () => { alive = false; };
   }, [campusMode, otherNet, dayDate, otherHasDay]);
-  // 他網在「同一時刻」的快照:基準點 (拖曳中 = selectedHour;否則目前電網當日尖峰小時)
-  const campusHour = selectedHour ?? dayPeakHour;
+  // 全校合計尖峰小時 (該日);他網在「同一時刻」的快照:基準點 = 拖曳中 selectedHour,否則全校合計尖峰小時
+  const campusPeakHour = campusMode && dayDate ? campusOpts?.days.find((d) => d.date === dayDate)?.peak_hour : undefined;
+  const campusHour = selectedHour ?? campusPeakHour ?? dayPeakHour;
   const otherLive = useMemo(() => {
     if (!campusMode || !otherSnaps || otherSnaps.length !== 24 || campusHour == null) return undefined;
     const lo = Math.max(0, Math.min(23, Math.floor(campusHour)));
@@ -150,11 +157,7 @@ export default function MapExplorer() {
     return t > 0.0001 ? lerpSnap(otherSnaps[lo], otherSnaps[hi], t) : otherSnaps[lo];
   }, [campusMode, otherSnaps, campusHour]);
   // 全校模式只開放兩網皆有完整實測的日子
-  const campusDays = useMemo(() => {
-    if (!campusMode || !dayOpts || !otherOpts) return dayOpts?.days;
-    const o = new Set(otherOpts.days.map((d) => d.date));
-    return dayOpts.days.filter((d) => o.has(d.date));
-  }, [campusMode, dayOpts, otherOpts]);
+  const campusDays = campusMode && campusOpts ? campusOpts.days : dayOpts?.days;
 
   // 切換電網 (currentNet 變動) → 有快取先即時套用(切換無感),背景仍重新抓取驗證;不刷頁。切換時清掉上一網的時段/情境/錯誤殘留。
   useEffect(() => {
@@ -186,36 +189,65 @@ export default function MapExplorer() {
     // base 已是尖峰日(北 3,512 kW 平滑後),不必覆蓋;僅載入 24h 快照供拖曳看各時段。
     // 日曲線為加值功能(依賴 forecast):某些電網未備(如南電錶)時靜默略過,不讓整頁報錯。已快取則免抓。
     if (!dcached) {
+      const seq0 = pickSeq.current;
       api.forecastDay().then((r) => {
         dayCache.current[net] = { snapshots: r.snapshots, date: r.date, peakHour: r.peak_hour };
-        if (getNetwork() !== net) return;
+        if (getNetwork() !== net || seq0 !== pickSeq.current) return;   // 期間已改選其他日期 (如全校基準日) → 不覆蓋
         setDaySnapshots(r.snapshots); setDayDate(r.date); setDayPeakHour(r.peak_hour);
       }).catch(() => { /* 日曲線不可用 → 不顯示拖曳時段,基準潮流照常 */ });
     }
   }, [currentNet]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 選擇日期 → 抓該日 24h 實測快照;非基準日自動把基準點放在該日尖峰小時,面板即時連動到該日。
-  const pickDate = (date: string) => {
+  // 載入目前電網某日 24h 快照。hour = 基準點 (null = 該網平台基準,不套時段;否則面板連動到該時刻)。
+  const loadDay = (date: string, hour: number | "peak" | null) => {
     const net = currentNet;
-    const base = dayCache.current[net];
-    if (base && date === base.date) { applyDay(base.snapshots, base.date, base.peakHour, true); return; }
     const seq = ++pickSeq.current;
+    const apply = (snaps: PowerFlowResult[], d: string, ph: number) => {
+      setDaySnapshots(snaps); setDayDate(d); setDayPeakHour(ph);
+      const h = hour === "peak" ? ph : hour;
+      if (h == null) { setSelectedHour(null); setScenario(null); }
+      else { setSelectedHour(h); setScenario(snaps[h] ?? null, "time", net); }
+      setDayLoading(false);
+    };
+    const base = dayCache.current[net];
+    if (base && date === base.date) { apply(base.snapshots, base.date, base.peakHour); return; }
+    const cached = otherDayCache.current[`${net}|${date}`];
+    if (cached) { apply(cached, date, cached.reduce((m, s, i, a) => (s.total_load_kw > a[m].total_load_kw ? i : m), 0)); return; }
     setDayLoading(true);
     api.forecastDay(date).then((r) => {
+      otherDayCache.current[`${net}|${date}`] = r.snapshots;
       if (seq !== pickSeq.current || getNetwork() !== net) return;
-      applyDay(r.snapshots, r.date, r.peak_hour, false);
-    }).catch((e) => { if (seq === pickSeq.current) message.error(`日曲線載入失敗:${e.message ?? e}`); })
-      .finally(() => { if (seq === pickSeq.current) setDayLoading(false); });
+      apply(r.snapshots, r.date, r.peak_hour);
+    }).catch((e) => { if (seq === pickSeq.current) { message.error(`日曲線載入失敗:${e.message ?? e}`); setDayLoading(false); } });
   };
-  const applyDay = (snaps: PowerFlowResult[], date: string, ph: number, isBase: boolean) => {
-    setDaySnapshots(snaps); setDayDate(date); setDayPeakHour(ph);
-    if (isBase) { setSelectedHour(null); setScenario(null); }
-    else { setSelectedHour(ph); setScenario(snaps[ph] ?? null, "time", currentNet); }
+  // 全校模式:目前電網的曲線一律對齊全校日期 + 全校合計尖峰小時 (北/南進入結果相同)
+  useEffect(() => {
+    if (!campusMode || !campusDate || !campusOpts) return;
+    const ph = campusOpts.days.find((d) => d.date === campusDate)?.peak_hour;
+    if (ph == null || (dayDate === campusDate && daySnapshots)) return;
+    loadDay(campusDate, ph);
+  }, [campusMode, campusDate, campusOpts, currentNet, dayDate]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 選擇日期:全校模式 → 改全校日期 (兩網共用);單網 → 該網基準日回基準,其他日把基準點放在該日尖峰
+  const pickDate = (date: string) => {
+    if (campusMode) { setCampusDate(date); return; }
+    const base = dayCache.current[currentNet];
+    loadDay(date, base && date === base.date ? null : "peak");
   };
   const isBaseDay = !dayCache.current[currentNet] || dayDate === dayCache.current[currentNet]?.date;
+  // 是否位於基準 (決定是否顯示「還原基準」):全校 = 全校尖峰日 + 合計尖峰小時;單網 = 該網尖峰日 + 尖峰小時
+  const atBase = campusMode
+    ? dayDate === campusOpts?.default && selectedHour != null && Math.round(selectedHour) === campusPeakHour
+    : isBaseDay && (selectedHour == null || (dayPeakHour != null && Math.round(selectedHour) === dayPeakHour));
 
   // 「還原基準」= 清除時段覆蓋,回到平台 base(=尖峰日)
   const clearHour = () => {
+    if (campusMode && campusOpts) {
+      const ph = campusOpts.days.find((d) => d.date === campusOpts.default)?.peak_hour;
+      if (campusDate !== campusOpts.default) setCampusDate(campusOpts.default);
+      else if (ph != null) scrubHour(ph);
+      return;
+    }
     pickSeq.current++; setDayLoading(false);
     const base = dayCache.current[currentNet];
     if (base && !isBaseDay) { setDaySnapshots(base.snapshots); setDayDate(base.date); setDayPeakHour(base.peakHour); }
@@ -431,19 +463,21 @@ export default function MapExplorer() {
     max_feeder_load_ratio_percent: scenario.max_feeder_load_ratio_percent, status: scenario.status,
   } : dash;
 
+  // 變壓器 → 供電棟別代號 (兩網建物清單;一台供多棟則以「/」連接,如 TR_CD → C/D)
+  const trafoBldg: Record<string, string> = {};
+  for (const d of Object.values(ovData)) {
+    const m = new Map<string, Set<string>>();
+    for (const b of d.buildings) (m.get(b.transformer_name) ?? m.set(b.transformer_name, new Set()).get(b.transformer_name)!).add(buildingLetter(b.id));
+    for (const [t, ls] of m) trafoBldg[t] = [...ls].sort().join("/");
+  }
+
   // 全校模式 KPI = 南北同一時刻合計:負載/損耗/進線 (→碳排、功因) 相加;最低電壓取小、最大負載率取大、狀態取較差。
   // 他網同時刻快照未就緒 (載入中 / 該日無資料) → 退回目前電網並於狀態列標示。
   // (位於 early return 之後 → 不可用 hook;計算量小,每次 render 直接算)
   const campusKpi = (() => {
     if (!campusMode || !otherLive || !effDash || !effPf || loadedNet !== currentNet || !otherNet) return null;
     const b = otherLive;
-    const la = NET_COLOR[currentNet]?.label ?? currentNet, lb = NET_COLOR[otherNet]?.label ?? otherNet;
     const rank = (s: string) => (s === "ERROR" ? 2 : s === "WARNING" ? 1 : 0);
-    // 最低電壓建物 → 棟別代號 (LOAD_C → C棟、LOAD_H1_2 → H1棟)
-    const code = (r: PowerFlowResult) => {
-      const x = r.building_voltages.find((v) => v.building_name === r.min_voltage_building_name);
-      return x ? `${buildingLetter(x.building_id)}棟` : (r.min_voltage_building_name ?? "");
-    };
     const aMin = effDash.min_voltage_pu <= b.min_voltage_pu;
     const dashC: DashboardSummary = {
       ...effDash,
@@ -457,11 +491,10 @@ export default function MapExplorer() {
     };
     const pfC: PowerFlowResult = {
       ...effPf,
-      min_voltage_building_name: `${aMin ? la : lb}·${code(aMin ? effPf : b)}`,
-      transformer_loadings: [
-        ...effPf.transformer_loadings.map((t) => ({ ...t, transformer_name: `${la}·${t.transformer_name}` })),
-        ...b.transformer_loadings.map((t) => ({ ...t, transformer_name: `${lb}·${t.transformer_name}` })),
-      ],
+      // 兩網合併 (名稱/代號南北不重複):KPI 只顯示英文代碼 (StatsPanel 由 ID 換算)
+      min_voltage_building_name: aMin ? effPf.min_voltage_building_name : b.min_voltage_building_name,
+      building_voltages: [...effPf.building_voltages, ...b.building_voltages],
+      transformer_loadings: [...effPf.transformer_loadings, ...b.transformer_loadings],
     };
     return { dash: dashC, pf: pfC };
   })();
@@ -503,13 +536,13 @@ export default function MapExplorer() {
       <div className="cmd-stagger" style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "300px 1fr 360px", gap: 10 }}>
       {/* 左:狀態 + KPI 面板 */}
       <div style={{ height: "100%", overflow: "hidden" }}>
-        <StatsPanel dash={campusKpi?.dash ?? effDash} pf={campusKpi?.pf ?? effPf} dark={dark} kpiScope={kpiScope} daySnapshots={daySnapshots} curveDate={dayDate} peakHour={dayPeakHour} selectedHour={selectedHour} onScrubHour={scrubHour} dayDev={DEV_NETS.has(currentNet)}
-          dayOptions={campusDays} defaultDate={dayOpts?.default} onPickDate={pickDate} dayLoading={dayLoading}
+        <StatsPanel dash={campusKpi?.dash ?? effDash} pf={campusKpi?.pf ?? effPf} dark={dark} kpiScope={kpiScope} trafoBldg={trafoBldg} daySnapshots={daySnapshots} curveDate={dayDate} peakHour={campusMode ? campusPeakHour ?? dayPeakHour : dayPeakHour} selectedHour={selectedHour} onScrubHour={scrubHour} dayDev={DEV_NETS.has(currentNet)}
+          dayOptions={campusDays} defaultDate={campusMode ? campusOpts?.default : dayOpts?.default} onPickDate={pickDate} dayLoading={dayLoading}
           dual={campusMode && otherNet ? {
             primary: { label: NET_COLOR[currentNet]?.label ?? currentNet, color: NET_COLOR[currentNet]?.[dark ? "dark" : "light"] ?? "#1677ff" },
             second: { label: NET_COLOR[otherNet]?.label ?? otherNet, color: NET_COLOR[otherNet]?.[dark ? "dark" : "light"] ?? "#d46b08",
               snapshots: otherSnaps, loading: otherLoading, missing: !!otherOpts && !otherHasDay },
-            yOptions: otherOpts?.days,
+            yOptions: [...(dayOpts?.days ?? []), ...(otherOpts?.days ?? [])],
           } : undefined} />
       </div>
 
@@ -539,8 +572,8 @@ export default function MapExplorer() {
               );
             })}
             {selectedHour != null
-              ? (!isBaseDay || (dayPeakHour != null && Math.round(selectedHour) !== dayPeakHour)
-                  ? <Tag color="cyan">🕒 {!isBaseDay && `${dayDate} `}{String(Math.round(selectedHour)).padStart(2, "0")}:00 · <a onClick={clearHour}>還原基準</a></Tag>
+              ? (!atBase
+                  ? <Tag color="cyan">🕒 {(campusMode ? dayDate !== campusOpts?.default : !isBaseDay) && `${dayDate} `}{String(Math.round(selectedHour)).padStart(2, "0")}:00 · <a onClick={clearHour}>還原基準</a></Tag>
                   : null)
               : scenario && <Tag color="orange">模擬情境 <a onClick={() => setScenario(null)}>還原現況</a></Tag>}</span>
           <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
