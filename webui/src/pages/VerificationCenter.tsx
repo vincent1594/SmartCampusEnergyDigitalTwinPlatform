@@ -1,6 +1,6 @@
 // 驗證中心 —— 全平台數字的可信度透明揭露 + 驗證待辦 + 開發路線圖。
 // 資料全來自 lib/provenance.ts(單一來源);本頁僅負責呈現,對外 demo 亦可展示。
-import { Card, Tag, Tooltip } from "antd";
+import { Card, Collapse, Tag, Tooltip } from "antd";
 import { CheckCircleTwoTone, ClockCircleOutlined } from "@ant-design/icons";
 import {
   LIMITATIONS, MODEL_RECON, PROVENANCE, ROADMAP, TIERS, VERIFY,
@@ -17,6 +17,7 @@ const ROADMAP_COL = [
 
 export default function VerificationCenter() {
   const countOf = (t: Tier) => PROVENANCE.filter((p) => p.tier === t).length;
+  const pending = VERIFY.filter((v) => !v.done);
 
   return (
     <div style={{ height: "100%", overflow: "auto", paddingRight: 4 }}>
@@ -26,7 +27,7 @@ export default function VerificationCenter() {
           <div>
             <div style={{ fontSize: 16, fontWeight: 700 }}>驗證中心 · 資料可信度透明揭露</div>
             <div style={{ color: "#888", fontSize: 12, marginTop: 2 }}>
-              每個數字都標明來源:哪些是實測、哪些是模型推算、哪些是待校正的假設、哪些尚未接真實資料。誠實是這頁的目的。
+              每個數字都標明來源(實測 / 模型 / 假設 / 未接);下方只列重點,細節點開各區塊查看。
             </div>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -42,120 +43,105 @@ export default function VerificationCenter() {
         </div>
       </Card>
 
-      {/* 模型 ⇄ Excel 規格核對(拓樸對得上嗎) */}
-      <Card size="small" style={{ marginBottom: 10, borderColor: "#ffd591" }}
-        title={<span><span style={{ color: "#fa8c16" }}>⚠ 模型 ⇄ Excel 規格核對</span> <span style={{ color: "#aaa", fontSize: 11, fontWeight: 400 }}>拓樸/容量對得上嗎</span></span>}
-        styles={{ body: { padding: "10px 14px" } }}>
-        <div style={{ fontSize: 12, color: "#666", marginBottom: 10, lineHeight: 1.6 }}>{MODEL_RECON.summary}</div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, alignItems: "start" }}>
-          <div>
-            {MODEL_RECON.rows.map((r) => (
-              <div key={r.label} style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr 1fr 16px", gap: 6, alignItems: "center", fontSize: 12.5, padding: "5px 0", borderBottom: "1px solid #f5f5f5" }}>
-                <span style={{ color: "#555" }}>{r.label}</span>
-                <span style={{ textAlign: "right", color: r.gap ? "#cf1322" : "#333" }}>模型 {r.model}</span>
-                <span style={{ textAlign: "right", color: "#333" }}>Excel {r.excel}</span>
-                <span style={{ textAlign: "center" }}>{r.gap ? <span style={{ color: "#cf1322" }}>✕</span> : <span style={{ color: "#52c41a" }}>✓</span>}</span>
-              </div>
-            ))}
-          </div>
-          <div>
-            <div style={{ fontSize: 12, fontWeight: 600, color: "#fa8c16", marginBottom: 4 }}>模型涵蓋 vs 待補（南電已建模,剩北電 N 棟 1 台）</div>
-            {MODEL_RECON.missing.map((m) => (
-              <div key={m.name} style={{ fontSize: 12, padding: "3px 0", display: "flex", justifyContent: "space-between", gap: 8 }}>
-                <b style={{ color: "#444", whiteSpace: "nowrap" }}>{m.name}</b>
-                <span style={{ color: "#999", textAlign: "right" }}>{m.detail}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-        <div style={{ marginTop: 10, padding: "7px 10px", background: "#fffbe6", border: "1px solid #ffe58f", borderRadius: 4, fontSize: 12, color: "#7a5a00", lineHeight: 1.5 }}>
-          {MODEL_RECON.verifyNote}
-        </div>
-      </Card>
-
-      {/* 南電錶 單線圖 ⇄ EMS 電錶對應 */}
-      <SouthMeterMapping />
-
-      <div style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr", gap: 10, alignItems: "start" }}>
-        {/* 左:資料可信度分級 */}
-        <Card size="small" title={<span className="cmd-accentbar">資料可信度分級</span>} styles={{ body: { padding: "4px 10px 10px" } }}>
+      {/* 重點:可信度分級(每項一行,來源/備註滑過才顯示)+ 待辦(只列未完成) */}
+      <div style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr", gap: 10, alignItems: "start" }}>
+        <Card size="small" title={<span className="cmd-accentbar">資料可信度 <span style={{ color: "#aaa", fontSize: 11, fontWeight: 400 }}>滑過項目看來源與說明</span></span>}
+          styles={{ body: { padding: "6px 12px 10px" } }}>
           {TIER_ORDER.map((t) => {
             const items = PROVENANCE.filter((p) => p.tier === t);
+            if (!items.length) return null;
             return (
-              <div key={t} style={{ marginTop: 10 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                  <span style={{ width: 9, height: 9, borderRadius: "50%", background: TIERS[t].color }} />
-                  <b style={{ color: TIERS[t].color }}>{TIERS[t].label}</b>
-                  <span style={{ color: "#aaa", fontSize: 11 }}>{TIERS[t].desc}</span>
+              <div key={t} style={{ marginTop: 6 }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: TIERS[t].color, marginBottom: 2 }}>{TIERS[t].label} · {items.length}</div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+                  {items.map((it) => (
+                    <Tooltip key={it.feature} title={<div style={{ fontSize: 12 }}><div>來源:{it.source}</div>{it.note && <div style={{ opacity: 0.8, marginTop: 4 }}>{it.note}</div>}<div style={{ opacity: 0.6, marginTop: 4 }}>頁面:{it.page}</div></div>}>
+                      <span style={{ fontSize: 12, padding: "2px 8px", borderRadius: 4, background: "#fafafa", borderLeft: `3px solid ${TIERS[t].color}`, cursor: "help" }}>{it.feature}</span>
+                    </Tooltip>
+                  ))}
                 </div>
-                {items.map((it) => (
-                  <div key={it.feature} style={{ display: "grid", gridTemplateColumns: "1fr", gap: 1, padding: "6px 10px", marginBottom: 5, borderLeft: `3px solid ${TIERS[t].color}`, background: "#fafafa", borderRadius: "0 4px 4px 0" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                      <b style={{ fontSize: 13 }}>{it.feature}</b>
-                      <Tag style={{ margin: 0, fontSize: 11, color: "#999", background: "#fff" }}>{it.page}</Tag>
-                    </div>
-                    <div style={{ fontSize: 12, color: "#555" }}>來源:{it.source}</div>
-                    {it.note && <div style={{ fontSize: 11, color: "#999" }}>{it.note}</div>}
-                  </div>
-                ))}
               </div>
             );
           })}
         </Card>
 
-        {/* 右:驗證待辦 + 已知限制 */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <Card size="small" title={<span className="cmd-accentbar">驗證待辦 <span style={{ color: "#aaa", fontSize: 11, fontWeight: 400 }}>(需與營繕組 / 現場對答案)</span></span>}
-            styles={{ body: { padding: "6px 12px 10px" } }}>
-            {VERIFY.map((v) => (
-              <div key={v.item} style={{ display: "flex", gap: 8, padding: "6px 0", borderBottom: "1px solid #f5f5f5" }}>
-                <span style={{ marginTop: 1 }}>
-                  {v.done ? <CheckCircleTwoTone twoToneColor="#52c41a" /> : <ClockCircleOutlined style={{ color: "#bbb" }} />}
-                </span>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 13, color: v.done ? "#999" : "#333", textDecoration: v.done ? "line-through" : "none" }}>{v.item}</div>
-                  <div style={{ fontSize: 11, color: "#999" }}>
-                    <Tag color={v.done ? "green" : "default"} style={{ marginInlineEnd: 6, fontSize: 11 }}>{v.owner}</Tag>
-                    {v.impact}
-                  </div>
-                </div>
+        <Card size="small" title={<span className="cmd-accentbar">待確認事項 <span style={{ color: "#aaa", fontSize: 11, fontWeight: 400 }}>需與營繕組 / 現場對答案</span></span>}
+          extra={<span style={{ fontSize: 11, color: "#999" }}>已完成 {VERIFY.filter((v) => v.done).length} / {VERIFY.length}</span>}
+          styles={{ body: { padding: "4px 12px 8px" } }}>
+          {pending.map((v) => (
+            <Tooltip key={v.item} title={v.impact} placement="left">
+              <div style={{ display: "flex", gap: 8, alignItems: "baseline", padding: "5px 0", borderBottom: "1px solid #f5f5f5", fontSize: 12.5 }}>
+                <ClockCircleOutlined style={{ color: "#bbb" }} />
+                <span style={{ flex: 1, color: "#333" }}>{v.item}</span>
+                <Tag style={{ margin: 0, fontSize: 11 }}>{v.owner}</Tag>
               </div>
-            ))}
-          </Card>
-
-          <Card size="small" title={<span className="cmd-accentbar">已知限制(誠實揭露)</span>} styles={{ body: { padding: "8px 12px" } }}>
-            {LIMITATIONS.map((l, i) => (
-              <div key={i} style={{ display: "flex", gap: 6, fontSize: 12, color: "#666", padding: "3px 0", lineHeight: 1.5 }}>
-                <span style={{ color: "#fa8c16" }}>•</span><span>{l}</span>
-              </div>
-            ))}
-          </Card>
-        </div>
+            </Tooltip>
+          ))}
+        </Card>
       </div>
 
-      {/* 下:開發路線圖 */}
-      <Card size="small" title={<span className="cmd-accentbar">開發路線圖</span>} style={{ marginTop: 10 }} styles={{ body: { padding: 10 } }}>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
-          {ROADMAP_COL.map((col) => {
-            const items = ROADMAP.filter((r) => r.status === col.status);
-            return (
-              <div key={col.status}>
-                <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
-                  <span style={{ width: 9, height: 9, borderRadius: "50%", background: col.color }} />
-                  <b style={{ fontSize: 13, color: col.color }}>{col.title}</b>
-                  <span style={{ color: "#bbb", fontSize: 11 }}>{items.length}</span>
+      {/* 細節:預設收合 */}
+      <Collapse size="small" style={{ marginTop: 10, background: "#fff" }} items={[
+        {
+          key: "recon",
+          label: <span>模型 ⇄ Excel 規格核對 <span style={{ color: "#999", fontSize: 12 }}>· {MODEL_RECON.rows.filter((r) => r.gap).length} 項有差異(北電 N 棟少 1 台)</span></span>,
+          children: (
+            <>
+              <div style={{ fontSize: 12, color: "#666", marginBottom: 8, lineHeight: 1.6 }}>{MODEL_RECON.summary}</div>
+              {MODEL_RECON.rows.map((r) => (
+                <div key={r.label} style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr 1fr 16px", gap: 6, fontSize: 12.5, padding: "4px 0", borderBottom: "1px solid #f5f5f5" }}>
+                  <span style={{ color: "#555" }}>{r.label}</span>
+                  <span style={{ textAlign: "right", color: r.gap ? "#cf1322" : "#333" }}>模型 {r.model}</span>
+                  <span style={{ textAlign: "right" }}>Excel {r.excel}</span>
+                  <span>{r.gap ? <span style={{ color: "#cf1322" }}>✕</span> : <span style={{ color: "#52c41a" }}>✓</span>}</span>
                 </div>
-                {items.map((r) => (
-                  <div key={r.title} style={{ padding: "5px 8px", marginBottom: 5, background: "#fafafa", borderRadius: 4, borderLeft: `3px solid ${col.color}` }}>
-                    <div style={{ fontSize: 12.5, color: "#333" }}>{r.title}</div>
-                    {r.note && <div style={{ fontSize: 11, color: "#999" }}>{r.note}</div>}
-                  </div>
-                ))}
-              </div>
-            );
-          })}
-        </div>
-      </Card>
+              ))}
+              {MODEL_RECON.missing.map((m) => <div key={m.name} style={{ fontSize: 12, padding: "3px 0" }}><b>{m.name}</b> <span style={{ color: "#999" }}>{m.detail}</span></div>)}
+            </>
+          ),
+        },
+        {
+          key: "south",
+          label: <span>南電錶 單線圖 ⇄ EMS 電錶對應 <span style={{ color: "#999", fontSize: 12 }}>· 每台變壓器的負載從哪支電錶來、資料清洗紀錄</span></span>,
+          children: <SouthMeterMapping />,
+        },
+        {
+          key: "limits",
+          label: <span>已知限制 <span style={{ color: "#999", fontSize: 12 }}>· {LIMITATIONS.length} 項</span></span>,
+          children: LIMITATIONS.map((l, i) => (
+            <div key={i} style={{ display: "flex", gap: 6, fontSize: 12, color: "#666", padding: "3px 0", lineHeight: 1.5 }}>
+              <span style={{ color: "#fa8c16" }}>•</span><span>{l}</span>
+            </div>
+          )),
+        },
+        {
+          key: "done",
+          label: <span>已完成的驗證 <span style={{ color: "#999", fontSize: 12 }}>· {VERIFY.filter((v) => v.done).length} 項</span></span>,
+          children: VERIFY.filter((v) => v.done).map((v) => (
+            <div key={v.item} style={{ display: "flex", gap: 8, fontSize: 12, padding: "3px 0", color: "#666" }}>
+              <CheckCircleTwoTone twoToneColor="#52c41a" /><span>{v.item}<span style={{ color: "#aaa" }}> — {v.impact}</span></span>
+            </div>
+          )),
+        },
+        {
+          key: "roadmap",
+          label: <span>開發路線圖 <span style={{ color: "#999", fontSize: 12 }}>· 已上線 {ROADMAP.filter((r) => r.status === "done").length}、規劃中 {ROADMAP.filter((r) => r.status !== "done").length}</span></span>,
+          children: (
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              {ROADMAP_COL.filter((c) => ROADMAP.some((r) => r.status === c.status)).map((col) => (
+                <div key={col.status}>
+                  <b style={{ fontSize: 12.5, color: col.color }}>{col.title}</b>
+                  {ROADMAP.filter((r) => r.status === col.status).map((r) => (
+                    <Tooltip key={r.title} title={r.note}>
+                      <div style={{ fontSize: 12, color: "#444", padding: "2px 0 2px 8px", borderLeft: `2px solid ${col.color}`, margin: "3px 0" }}>{r.title}</div>
+                    </Tooltip>
+                  ))}
+                </div>
+              ))}
+            </div>
+          ),
+        },
+      ]} />
     </div>
   );
 }
