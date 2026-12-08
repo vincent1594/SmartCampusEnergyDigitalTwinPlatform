@@ -33,6 +33,18 @@ EXAM_WEEK: tuple[str, str] | tuple = ()        # 例 ("2023-06-12", "2023-06-16"
 SEMESTER_END: str | None = None                # 例 "2023-06-23"
 
 
+# ── 決策樹行事曆用電分析專用 (networks/north/analysis/calendar_tree.py) ──
+# 與上方 EXAM_WEEK / SEMESTER_END 分開:那兩個餵給已提交的 XGBoost 模型 (*.pkl),
+# 改了會讓既有預測跟著變;這裡只影響決策樹分析頁。
+# ⚠️ 以下皆為暫定 (依 18 週學期推估),待南台科大 111-2 行事曆確認後改此處並把
+#    ANALYSIS_CALENDAR_CONFIRMED 設 True (分析頁的「暫定」警示會跟著消失)。
+ANALYSIS_CALENDAR_CONFIRMED = False
+ANALYSIS_SEMESTER_START = "2023-02-20"                 # 第 1 週週一 (學期週次起算)
+ANALYSIS_MIDTERM_WEEK = ("2023-04-17", "2023-04-21")   # 期中考週 (第 9 週)
+ANALYSIS_FINAL_WEEK = ("2023-06-12", "2023-06-16")     # 期末考週 (第 17 週)
+ANALYSIS_SEMESTER_END = "2023-06-23"                   # 學期最後一天;之後視為暑假
+
+
 def _d(x) -> str:
     return pd.Timestamp(x).strftime("%Y-%m-%d")
 

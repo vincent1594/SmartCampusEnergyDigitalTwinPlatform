@@ -92,3 +92,6 @@ body {
 .ant-table-thead > tr > th:hover .rt-handle::after { background: rgba(22,119,255,.35); }
 .rt-handle:hover::after, .rt-resizing .rt-handle::after { background: #1677ff; }
 body.rt-resizing, body.rt-resizing * { cursor: col-resize !important; user-select: none !important; }
+
+/* 決策樹分析頁:Spin 包裹層撐滿高度 */
+.tree-spin, .tree-spin > .ant-spin-container { height: 100%; }

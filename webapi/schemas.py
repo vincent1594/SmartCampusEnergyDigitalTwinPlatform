@@ -229,37 +229,90 @@ class TransformerSpec(BaseModel):
     capacitor_kvar: Optional[float] = None  # 裝置電容器量
 
 
-# ---------- 歷史趨勢 (EMS 實測時序) ----------
-class HistoryDaily(BaseModel):
+# ---------- 決策樹行事曆用電分析 ----------
+class TreeNode(BaseModel):
+    id: int
+    edge: str                     # 從父節點到此的分支文字 (例:「上課日」「非上課日」)
+    split: Optional[str] = None   # 本節點的判斷問題;葉節點為 None
+    value_kw: float               # 此節點日子的平均 (kW)
+    samples: int                  # 天數
+    diff_pct: float               # 相對全期平均 (%)
+    children: list["TreeNode"] = []
+
+
+class TreeRule(BaseModel):
+    leaf_id: int
+    conditions: list[str]
+    value_kw: float
+    samples: int
+    diff_pct: float
+
+
+class TreeImportance(BaseModel):
+    feature: str
+    label: str
+    importance: float
+
+
+class TreeMetric(BaseModel):
+    model: str
+    r2: float
+    mae_kw: float
+    mape_pct: float
+
+
+class TreeDay(BaseModel):
     date: str
-    avg_kw: float
-    peak_kw: float
+    actual_kw: float
+    fitted_kw: float              # 全資料擬合 (規則值)
+    cv_pred_kw: float             # 時間切塊交叉驗證預測
+    leaf_id: int
+    tags: list[str]
 
 
-class HistoryHourProfile(BaseModel):
-    hour: int
-    weekday_kw: float             # 平日該時平均需量
-    weekend_kw: float             # 假日該時平均需量
+class CalendarEffect(BaseModel):
+    event: str
+    n_days: int
+    n_reference_days: int
+    event_kw: float
+    reference_kw: float
+    total_pct: Optional[float] = None
+    feeder_pct: dict[str, Optional[float]]
 
 
-class HistoryFeeder(BaseModel):
-    feeder: str                   # VCBx
+class TreeCalendarInfo(BaseModel):
+    confirmed: bool               # False = 行事曆日期暫定
+    semester_start: str
+    midterm_week: list[str]
+    final_week: list[str]
+    semester_end: str
+
+
+class TreeFeederOption(BaseModel):
+    feeder: str                   # total 或 VCBx
     name: str
-    avg_kw: float                 # 期間平均
 
 
-class HistoryReport(BaseModel):
+class TreeAnalysis(BaseModel):
+    target: str
+    target_label: str
+    series: str
+    series_name: str
+    max_depth: int
+    use_semweek: bool
     period_start: str
     period_end: str
-    days: int
-    peak_kw: float
-    peak_time: str                # 全期尖峰時刻
-    avg_kw: float
-    total_kwh: float
-    source: str                   # 資料來源/範圍說明
-    daily: list[HistoryDaily]     # 每日 平均/尖峰
-    profile: list[HistoryHourProfile]  # 典型日 24h(平日/假日)
-    feeders: list[HistoryFeeder]  # 各饋線期間平均(降冪)
+    n_days: int
+    overall_kw: float
+    tree: TreeNode
+    rules: list[TreeRule]
+    importances: list[TreeImportance]
+    metrics: list[TreeMetric]
+    days: list[TreeDay]
+    effects: list[CalendarEffect]
+    calendar: TreeCalendarInfo
+    feeders: list[TreeFeederOption]  # 可選序列 (全校 + 各饋線,含名稱)
+    source: str
 
 
 # ---------- EUI 用電強度 (營繕組節能) ----------

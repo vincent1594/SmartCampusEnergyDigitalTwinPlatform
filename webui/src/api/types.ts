@@ -366,22 +366,50 @@ export interface DemandForecast {
   mape_pct?: number | null;
 }
 
-// ---------- 歷史趨勢 (EMS 實測) ----------
-export interface HistoryDaily { date: string; avg_kw: number; peak_kw: number; }
-export interface HistoryHourProfile { hour: number; weekday_kw: number; weekend_kw: number; }
-export interface HistoryFeeder { feeder: string; name: string; avg_kw: number; }
-export interface HistoryReport {
+// ---------- 決策樹行事曆用電分析 ----------
+export type TreeTarget = "avg" | "peak" | "daytime" | "evening";
+export interface TreeNode {
+  id: number;
+  edge: string;             // 父節點到此的分支文字
+  split: string | null;     // 判斷問題;葉節點為 null
+  value_kw: number;
+  samples: number;          // 天數
+  diff_pct: number;         // 相對全期平均 (%)
+  children: TreeNode[];
+}
+export interface TreeRule { leaf_id: number; conditions: string[]; value_kw: number; samples: number; diff_pct: number; }
+export interface TreeImportance { feature: string; label: string; importance: number; }
+export interface TreeMetric { model: string; r2: number; mae_kw: number; mape_pct: number; }
+export interface TreeDay { date: string; actual_kw: number; fitted_kw: number; cv_pred_kw: number; leaf_id: number; tags: string[]; }
+export interface CalendarEffect {
+  event: string;
+  n_days: number;
+  n_reference_days: number;
+  event_kw: number;
+  reference_kw: number;
+  total_pct: number | null;
+  feeder_pct: Record<string, number | null>;
+}
+export interface TreeAnalysis {
+  target: TreeTarget;
+  target_label: string;
+  series: string;
+  series_name: string;
+  max_depth: number;
+  use_semweek: boolean;
   period_start: string;
   period_end: string;
-  days: number;
-  peak_kw: number;
-  peak_time: string;
-  avg_kw: number;
-  total_kwh: number;
+  n_days: number;
+  overall_kw: number;
+  tree: TreeNode;
+  rules: TreeRule[];
+  importances: TreeImportance[];
+  metrics: TreeMetric[];
+  days: TreeDay[];
+  effects: CalendarEffect[];
+  calendar: { confirmed: boolean; semester_start: string; midterm_week: string[]; final_week: string[]; semester_end: string };
+  feeders: { feeder: string; name: string }[];
   source: string;
-  daily: HistoryDaily[];
-  profile: HistoryHourProfile[];
-  feeders: HistoryFeeder[];
 }
 
 // ---------- EUI 用電強度 ----------
