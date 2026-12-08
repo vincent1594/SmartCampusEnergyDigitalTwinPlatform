@@ -3,7 +3,7 @@ import Table from "../components/ResizableTable";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, getNetwork, setNetwork } from "../api/client";
-import type { BuildingSummary, BusFlow, DashboardSummary, PowerFlowResult, TopologyGraph, TransformerDetail } from "../api/types";
+import type { BuildingSummary, BusFlow, DashboardSummary, DayOptions, PowerFlowResult, TopologyGraph, TransformerDetail } from "../api/types";
 import CampusMapStatic, { type MapMarker } from "../components/CampusMapStatic";
 import FeedbackButton from "../components/FeedbackButton";
 import FocusPanel from "../components/FocusPanel";
@@ -71,6 +71,8 @@ export default function MapExplorer() {
   const [dayDate, setDayDate] = useState<string>();                        // 該日日期(歷史尖峰最高日)
   const [dayPeakHour, setDayPeakHour] = useState<number>();                // 該日尖峰小時
   const [selectedHour, setSelectedHour] = useState<number | null>(null);   // 日曲線拖曳到的時段(null=基準)
+  const [dayOpts, setDayOpts] = useState<DayOptions>();                    // 日曲線可選日期(24h 皆有實測)
+  const [dayLoading, setDayLoading] = useState(false);                     // 切換日期 → 24h 潮流計算中
   const [showGuide, setShowGuide] = useState(() => !localStorage.getItem(GUIDE_KEY));   // 第一次使用提示
   const [networks, setNetworks] = useState<{ id: string; name: string }[]>([]);   // 可切換電網 (南/北)
   const [currentNet, setCurrentNet] = useState(getNetwork());   // 當前電網 (state → 切換不刷頁,觸發重抓資料重繪)
@@ -100,7 +102,9 @@ export default function MapExplorer() {
 
   // 各電網主資料快取(dash/pf/buildings/trafos/graph)→ 切回已看過的電網即時套用,免重抓、連動高亮無延遲。
   const netCache = useRef<Record<string, { dash: DashboardSummary; pf: PowerFlowResult; buildings: BuildingSummary[]; trafos: TransformerDetail[]; graph: TopologyGraph }>>({});
-  const dayCache = useRef<Record<string, { snapshots: PowerFlowResult[]; date: string; peakHour: number }>>({});
+  const dayCache = useRef<Record<string, { snapshots: PowerFlowResult[]; date: string; peakHour: number }>>({});   // 各網「尖峰日」(基準)
+  const optsCache = useRef<Record<string, DayOptions>>({});
+  const pickSeq = useRef(0);   // 連續切換日期時只採用最後一次結果
 
   // 切換電網 (currentNet 變動) → 有快取先即時套用(切換無感),背景仍重新抓取驗證;不刷頁。切換時清掉上一網的時段/情境/錯誤殘留。
   useEffect(() => {
@@ -113,6 +117,14 @@ export default function MapExplorer() {
     const dcached = dayCache.current[net];
     if (dcached) { setDaySnapshots(dcached.snapshots); setDayDate(dcached.date); setDayPeakHour(dcached.peakHour); }
     else { setDaySnapshots(undefined); setDayDate(undefined); setDayPeakHour(undefined); }
+    setDayLoading(false); pickSeq.current++;
+    setDayOpts(optsCache.current[net]);
+    if (!optsCache.current[net]) {
+      api.forecastDayDates().then((o) => {
+        optsCache.current[net] = o;
+        if (getNetwork() === net) setDayOpts(o);
+      }).catch(() => { /* 無可選日期 → 只顯示尖峰日 */ });
+    }
 
     Promise.all([api.dashboard(), api.powerflow(), api.buildings(), api.transformers(), api.topology()])
       .then(([d, p, b, t, g]) => {
@@ -132,8 +144,33 @@ export default function MapExplorer() {
     }
   }, [currentNet]);   // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 選擇日期 → 抓該日 24h 實測快照;非基準日自動把基準點放在該日尖峰小時,面板即時連動到該日。
+  const pickDate = (date: string) => {
+    const net = currentNet;
+    const base = dayCache.current[net];
+    if (base && date === base.date) { applyDay(base.snapshots, base.date, base.peakHour, true); return; }
+    const seq = ++pickSeq.current;
+    setDayLoading(true);
+    api.forecastDay(date).then((r) => {
+      if (seq !== pickSeq.current || getNetwork() !== net) return;
+      applyDay(r.snapshots, r.date, r.peak_hour, false);
+    }).catch((e) => { if (seq === pickSeq.current) message.error(`日曲線載入失敗:${e.message ?? e}`); })
+      .finally(() => { if (seq === pickSeq.current) setDayLoading(false); });
+  };
+  const applyDay = (snaps: PowerFlowResult[], date: string, ph: number, isBase: boolean) => {
+    setDaySnapshots(snaps); setDayDate(date); setDayPeakHour(ph);
+    if (isBase) { setSelectedHour(null); setScenario(null); }
+    else { setSelectedHour(ph); setScenario(snaps[ph] ?? null, "time", currentNet); }
+  };
+  const isBaseDay = !dayCache.current[currentNet] || dayDate === dayCache.current[currentNet]?.date;
+
   // 「還原基準」= 清除時段覆蓋,回到平台 base(=尖峰日)
-  const clearHour = () => { setSelectedHour(null); setScenario(null); };
+  const clearHour = () => {
+    pickSeq.current++; setDayLoading(false);
+    const base = dayCache.current[currentNet];
+    if (base && !isBaseDay) { setDaySnapshots(base.snapshots); setDayDate(base.date); setDayPeakHour(base.peakHour); }
+    setSelectedHour(null); setScenario(null);
+  };
 
   // 連續拖曳日曲線基準點(hour 可為小數)→ 相鄰兩小時快照內插 → 灌入情境覆蓋通道,全面板平滑即時連動
   const scrubHour = (hour: number) => {
@@ -377,7 +414,8 @@ export default function MapExplorer() {
       <div className="cmd-stagger" style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "300px 1fr 360px", gap: 10 }}>
       {/* 左:狀態 + KPI 面板 */}
       <div style={{ height: "100%", overflow: "hidden" }}>
-        <StatsPanel dash={effDash} pf={effPf} dark={dark} daySnapshots={daySnapshots} curveDate={dayDate} peakHour={dayPeakHour} selectedHour={selectedHour} onScrubHour={scrubHour} dayDev={DEV_NETS.has(currentNet)} />
+        <StatsPanel dash={effDash} pf={effPf} dark={dark} daySnapshots={daySnapshots} curveDate={dayDate} peakHour={dayPeakHour} selectedHour={selectedHour} onScrubHour={scrubHour} dayDev={DEV_NETS.has(currentNet)}
+          dayOptions={dayOpts?.days} defaultDate={dayOpts?.default} onPickDate={pickDate} dayLoading={dayLoading} />
       </div>
 
       {/* 中:地圖 / 單線圖 切換 */}
@@ -406,8 +444,8 @@ export default function MapExplorer() {
               );
             })}
             {selectedHour != null
-              ? (dayPeakHour != null && Math.round(selectedHour) !== dayPeakHour
-                  ? <Tag color="cyan">🕒 {String(Math.round(selectedHour)).padStart(2, "0")}:00 · <a onClick={clearHour}>還原基準</a></Tag>
+              ? (!isBaseDay || (dayPeakHour != null && Math.round(selectedHour) !== dayPeakHour)
+                  ? <Tag color="cyan">🕒 {!isBaseDay && `${dayDate} `}{String(Math.round(selectedHour)).padStart(2, "0")}:00 · <a onClick={clearHour}>還原基準</a></Tag>
                   : null)
               : scenario && <Tag color="orange">模擬情境 <a onClick={() => setScenario(null)}>還原現況</a></Tag>}</span>
           <span style={{ display: "flex", gap: 8, alignItems: "center" }}>

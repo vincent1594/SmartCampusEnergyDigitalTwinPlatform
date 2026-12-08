@@ -71,6 +71,34 @@ def run_scenario(req: ScenarioRequest) -> ScenarioComparison:
 
 # ---------- 依時間點 XGBoost 預測並模擬 ----------
 _forecast_cache: dict[str, object] = {}  # "timestamp|pv" -> scenario PowerFlowResult
+_DAY_CACHE_MAX = 30                      # 日曲線最多快取 30 個 (網,日,pv) → 可選任一日後避免記憶體無限長
+_day_order: list[tuple] = []           # (net, date, pvf),最近使用在後
+
+
+def _day_key(net: str, date: str, h: int, pvf: float) -> str:
+    return f"{net}|day|{date}|{h}|{pvf}"
+
+
+def _touch_day(net: str, date: str, pvf: float) -> None:
+    """LRU:標記此日最近使用;超過上限時淘汰最久未用那天的 24 筆快照。"""
+    k = (net, date, pvf)
+    if k in _day_order:
+        _day_order.remove(k)
+    _day_order.append(k)
+    while len(_day_order) > _DAY_CACHE_MAX:
+        n, d, p = _day_order.pop(0)
+        for h in range(24):
+            _forecast_cache.pop(_day_key(n, d, h, p), None)
+_day_opts_cache: dict[str, dict] = {}
+
+
+def forecast_day_options() -> dict:
+    """作用中電網日曲線可選日期 {default, days:[{date, peak_kw, peak_hour, adjusted}]}。"""
+    base = state.get_base()
+    if base.network_id not in _day_opts_cache:
+        _day_opts_cache[base.network_id] = {"default": base.provider.peak_day(),
+                                            "days": base.provider.day_options()}
+    return _day_opts_cache[base.network_id]
 
 
 def _build_net_at(timestamp: str, pv_factor: float):
@@ -104,11 +132,14 @@ def run_forecast_day(date: str | None = None, pv_factor: float | None = None) ->
     base = state.get_base()
     provider = base.provider
     date = date or provider.peak_day()
+    if hasattr(provider, "day_options") and date not in {d["date"] for d in forecast_day_options()["days"]}:
+        raise ValueError(f"{date} 無完整 24 小時實測資料,請從可選日期中挑選")
     pvf = 0.0 if pv_factor is None else pv_factor
+    _touch_day(base.network_id, date, pvf)
     idx = base.index
     snaps = []
     for h in range(24):
-        ck = f"{base.network_id}|day|{date}|{h}|{pvf}"
+        ck = _day_key(base.network_id, date, h, pvf)
         if ck not in _forecast_cache:
             # 不重建網路:deepcopy base net,只改各負載點 kW(實測該時刻),再解潮流 → 快很多
             loads = provider.loads_at(f"{date} {h:02d}:00", pvf)   # {load_name: kw}

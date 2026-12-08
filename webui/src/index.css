@@ -120,8 +120,9 @@ body.rt-resizing, body.rt-resizing * { cursor: col-resize !important; user-selec
 .fp-grow { flex: 1 1 0 !important; min-height: 0; }
 .fp-list.grow.fp-info > * { max-height: none; }
 @container (max-height: 640px) { .fp-secondary { display: none !important; } }
-/* 很矮 (筆電 + 瀏覽器工具列) → 供電路徑只留名稱,類型由圓點顏色區分 */
-@container (max-height: 560px) {
+/* 很矮 (筆電 + 瀏覽器工具列) → 供電路徑只留名稱,類型由圓點顏色區分。
+   620 = 內容最多的 H1 受電站視圖 (受電站+6 VCB+變壓器+路徑) 不被截斷的最低高度 (逐 10px 量測) */
+@container (max-height: 620px) {
   .fp-tiny-hide { display: none !important; }
   .fp { --fp-sec: 5px; --fp-gap: 3px; --fp-row-min: 24px; --fp-tile-min: 32px; }
 }
