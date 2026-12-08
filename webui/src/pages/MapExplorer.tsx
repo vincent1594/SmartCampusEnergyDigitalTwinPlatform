@@ -10,7 +10,7 @@ import FocusPanel from "../components/FocusPanel";
 import SingleLineSvg from "../components/SingleLineSvg";
 import StatsPanel from "../components/StatsPanel";
 import { useFocus, type FocusKind } from "../focus/FocusContext";
-import { BUILDING_POS, SOURCE_KEY, SOURCE_LETTER_BY_NET, buildingLetter, netOfLetter, type Pt } from "../lib/campusPositions";
+import { BUILDING_POS, MAP_H, MAP_W, SOURCE_KEY, SOURCE_LETTER_BY_NET, buildingLetter, netOfLetter, type Pt } from "../lib/campusPositions";
 import { useActiveScenario } from "../scenario/ActiveScenarioContext";
 import { useTheme } from "../theme/ThemeContext";
 
@@ -61,6 +61,31 @@ const NET_COLOR: Record<string, { light: string; dark: string; label: string }> 
 // 第一次使用提示的「已看過」記號。改版號(v2→v3…)= 讓所有訪客(含已關閉者)重新看到一次提示
 const GUIDE_KEY = "bg_guide_seen_v2";
 
+// ── 三欄寬度:地圖保持原圖比例,多出的寬度分給左右欄 ──
+// 投影機/雙螢幕/業主電腦解析度不一 (寬而矮常見):舊版左右欄固定 300/360px,
+// 多的寬度全給地圖 (被拉伸變形) 而左欄日負載曲線被擠扁。改為依「地圖可用高度 × 原圖寬高比」
+// 決定中欄寬度,剩餘寬度按 300:360 分給左右欄 (各有上限,超過的才還給地圖)。
+const COL_GAP = 10;
+const SIDE_L = 300, SIDE_R = 360;           // 左右欄基準寬 (= 舊版固定寬)
+const SIDE_L_MIN = 250, SIDE_R_MIN = 300;   // 窄螢幕 (1024 寬投影機) 左右欄可再縮到此,讓地圖少變形
+const SIDE_L_MAX = 560, SIDE_R_MAX = 600;   // 左右欄最大寬
+const MAP_CHROME_W = 8 * 2 + 2;             // 中欄地圖區左右 padding + 邊框
+function columnWidths(totalW: number, mapH: number): [number, number, number] | null {
+  if (totalW <= 0 || mapH <= 0) return null;
+  const avail = totalW - COL_GAP * 2;
+  const ideal = mapH * (MAP_W / MAP_H) + MAP_CHROME_W;
+  // 一般螢幕左右欄維持基準寬;只有地圖會被壓窄超過 20% (窄螢幕) 時,左右欄才往最小寬縮
+  const side = Math.max(SIDE_L_MIN + SIDE_R_MIN, Math.min(SIDE_L + SIDE_R, avail - ideal * 0.8));
+  let center = Math.min(ideal, avail - side);
+  if (center < 320) return null;            // 視窗太窄:維持舊版 (地圖吃剩餘寬度)
+  const rest = avail - center;
+  let l = Math.min(SIDE_L_MAX, rest * SIDE_L / (SIDE_L + SIDE_R));
+  let r = Math.min(SIDE_R_MAX, rest - l);
+  l = Math.min(SIDE_L_MAX, rest - r);       // 右欄封頂時,左欄可再分一些
+  center = avail - l - r;                   // 兩邊都封頂 → 剩下的還給地圖
+  return [Math.floor(l), Math.floor(center), Math.floor(r)];
+}
+
 export default function MapExplorer() {
   const navigate = useNavigate();
   const { focus, setFocus } = useFocus();
@@ -106,6 +131,25 @@ export default function MapExplorer() {
   const [pendingSelect, setPendingSelect] = useState<string | null>(null);  // 跨電網點選:待新網資料就緒再套用的字母
   const [polys, setPolys] = useState<Record<string, Pt[]> | null>(null);  // 編輯中的多邊形(含南網新建物)
   const dismissGuide = () => { localStorage.setItem(GUIDE_KEY, "1"); setShowGuide(false); };
+
+  // 量測三欄容器寬度與中欄地圖區高度 → 算欄寬 (見 columnWidths)
+  // 載入中會先 early return (容器尚未掛載),故用 callback ref 存節點,掛載後才開始量測
+  const [gridEl, gridRef] = useState<HTMLDivElement | null>(null);
+  const [mapBoxEl, mapBoxRef] = useState<HTMLDivElement | null>(null);
+  const [gridBox, setGridBox] = useState({ w: 0, mapH: 0 });
+  useEffect(() => {
+    const g = gridEl, m = mapBoxEl;
+    if (!g || !m) return;
+    const measure = () => setGridBox((p) => {
+      const w = Math.round(g.clientWidth), mapH = Math.round(m.clientHeight - 16);   // 扣上下 padding
+      return p.w === w && p.mapH === mapH ? p : { w, mapH };
+    });
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(g); ro.observe(m);
+    return () => ro.disconnect();
+  }, [gridEl, mapBoxEl]);
+  const cols = columnWidths(gridBox.w, gridBox.mapH);
 
   // 各電網主資料快取(dash/pf/buildings/trafos/graph)→ 切回已看過的電網即時套用,免重抓、連動高亮無延遲。
   const netCache = useRef<Record<string, { dash: DashboardSummary; pf: PowerFlowResult; buildings: BuildingSummary[]; trafos: TransformerDetail[]; graph: TopologyGraph }>>({});
@@ -537,9 +581,10 @@ export default function MapExplorer() {
         </span>
       </div>
 
-      <div className="cmd-stagger" style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "300px 1fr 360px", gap: 10 }}>
+      <div ref={gridRef} className="cmd-stagger" style={{ flex: 1, minHeight: 0, display: "grid", gap: COL_GAP,
+        gridTemplateColumns: cols ? `${cols[0]}px ${cols[1]}px ${cols[2]}px` : `${SIDE_L}px 1fr ${SIDE_R}px` }}>
       {/* 左:狀態 + KPI 面板 */}
-      <div style={{ height: "100%", overflow: "hidden" }}>
+      <div style={{ height: "100%", overflow: "hidden", minWidth: 0, containerType: "size" }}>
         <StatsPanel dash={campusKpi?.dash ?? effDash} pf={campusKpi?.pf ?? effPf} dark={dark} kpiScope={kpiScope}
           scopeLabel={scopeLabel} trafoBldg={trafoBldg} daySnapshots={daySnapshots} curveDate={dayDate} peakHour={campusMode ? campusPeakHour ?? dayPeakHour : dayPeakHour} selectedHour={selectedHour} onScrubHour={scrubHour}
           dayOptions={campusDays} defaultDate={campusMode ? campusOpts?.default : dayOpts?.default} onPickDate={pickDate} dayLoading={dayLoading}
@@ -600,7 +645,7 @@ export default function MapExplorer() {
             )}
           </span>
         </div>
-        <div style={{ flex: 1, minHeight: 0, display: "flex", justifyContent: "center", padding: 8 }}>
+        <div ref={mapBoxRef} style={{ flex: 1, minHeight: 0, display: "flex", justifyContent: "center", padding: 8 }}>
           {centerView === "map"
             ? <CampusMapStatic markers={editing ? markers : allMarkers} focusLetter={focusLetter} highlight={highlight} emphasize={emphasize}
                 sourceLetter={focus && focus.kind !== "source" ? srcLetter : null} outage={focus?.kind === "vcb"}
