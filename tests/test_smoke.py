@@ -234,3 +234,20 @@ def test_n1_contingency(client, nid):
     keys = [(rank[r["severity"]], -r["lost_kw"]) for r in rows]
     assert keys == sorted(keys)
     assert all(t in pf for r in rows for t in r["transformers"])
+
+
+@pytest.mark.parametrize("nid", ["north", "south"])
+def test_short_circuit(client, nid):
+    """短路:電源側 I"k ≈ S"k/(√3·11.4);低壓母線皆對應變壓器;使用率 = I"k/額定;台電容量加大 → 短路電流不減。"""
+    d = client.get(f"/api/{nid}/scenario/short-circuit").json()
+    assert d["source_ik_ka"] == pytest.approx(250 / (3 ** 0.5 * 11.4), rel=0.01)
+    hv = [r for r in d["rows"] if r["level"] == "HV"]
+    lv = [r for r in d["rows"] if r["level"] == "LV"]
+    assert hv and lv and all(r["transformer"] for r in lv)
+    assert max(r["ikss_ka"] for r in hv) <= d["source_ik_ka"] * 1.02
+    for r in d["rows"]:
+        assert r["ip_ka"] > r["ikss_ka"] > 0
+        assert r["usage_pct"] == pytest.approx(r["ikss_ka"] / r["rating_ka"] * 100, abs=0.1)
+    big = client.get(f"/api/{nid}/scenario/short-circuit", params={"s_sc_mva": 500}).json()
+    assert big["max_lv_ka"] >= d["max_lv_ka"] and big["max_hv_ka"] > d["max_hv_ka"]
+    assert client.get(f"/api/{nid}/scenario/short-circuit", params={"s_sc_mva": 1}).status_code == 400

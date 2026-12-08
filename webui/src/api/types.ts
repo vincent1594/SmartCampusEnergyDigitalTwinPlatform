@@ -551,6 +551,21 @@ export interface MeterReport {
   };
 }
 
+// 短路分析 (GET /api/{net}/scenario/short-circuit,IEC 60909 三相最大)
+export interface ShortCircuitParams { s_sc_mva: number; rx: number; hv_rating_ka: number; lv_rating_ka: number }
+export interface ShortCircuitRow {
+  bus: string; vn_kv: number; level: "HV" | "LV";
+  ikss_ka: number; ip_ka: number; ith_ka: number; skss_mva: number;
+  rating_ka: number; usage_pct: number; status: "fail" | "warn" | "ok";
+  transformer: string | null; capacity_kva: number | null; vk_percent: number | null;
+  buildings: string[]; building_names: string[]; vcb: string | null;
+}
+export interface ShortCircuitReport {
+  network: string; inputs: ShortCircuitParams; defaults: ShortCircuitParams;
+  source_ik_ka: number; max_hv_ka: number; max_lv_ka: number;
+  counts: { fail: number; warn: number; ok: number }; der_note: string; rows: ShortCircuitRow[];
+}
+
 // N-1 事故掃描 (GET /api/{net}/scenario/contingency)
 export type N1Severity = "critical" | "high" | "medium" | "low";
 export interface N1Row {

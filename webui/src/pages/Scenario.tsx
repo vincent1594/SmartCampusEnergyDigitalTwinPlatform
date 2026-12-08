@@ -1,21 +1,27 @@
-// 規劃模擬:讀焦點帶入 → 改負載/容量/線長 → Run(/api/scenario/run)→ 前後對比 + 地圖過載標紅。
-import { Button, Card, DatePicker, Divider, Empty, Input, InputNumber, Segmented, Select, Slider, Spin, Tag, message } from "antd";
+// 規劃模擬:左側選分析功能 (潮流 what-if / 新增建物 / 短路 / N-1) → 設參數執行 → 中間地圖疊加結果、右側顯示結果。
+import { Button, Card, DatePicker, Divider, Empty, Input, InputNumber, Select, Slider, Spin, Tag, Tooltip, message } from "antd";
 import { useEffect, useMemo, useState } from "react";
 import { api, getNetwork, setNetwork } from "../api/client";
-import type { BuildingSummary, DashboardSummary, FeederDetail, PlanSimulateResult, PowerFlowResult, ScenarioComparison, ScenarioRequest, TopologyGraph, TransformerDetail } from "../api/types";
-import SingleLineSvg from "../components/SingleLineSvg";
-import EquipmentCheckTable from "../components/EquipmentCheckTable";
-import StudyCaseCompare from "../components/StudyCaseCompare";
-import N1ContingencyTable from "../components/N1ContingencyTable";
-import { useStudyCases } from "../lib/studyCases";
-import { checkSummary, buildChecks } from "../lib/equipmentCheck";
+import type { BuildingSummary, DashboardSummary, FeederDetail, N1Report, PlanSimulateResult, PowerFlowResult, ScenarioComparison, ScenarioRequest, ShortCircuitParams, ShortCircuitReport, TransformerDetail } from "../api/types";
+import { N1ParamsPanel, N1Results, n1Key } from "../components/studies/N1Study";
+import { SC_DEFAULTS, ShortCircuitParamsPanel, ShortCircuitResults, scRatioByBuildingId } from "../components/studies/ShortCircuitStudy";
 import CampusMapStatic, { type MapMarker } from "../components/CampusMapStatic";
 import { useFocus } from "../focus/FocusContext";
 import { useActiveScenario } from "../scenario/ActiveScenarioContext";
 import { buildingLetter, type Pt, SOURCE_LETTER_BY_NET } from "../lib/campusPositions";
 import { appendTransformer, KVA_OPTIONS, LV_OPTIONS, newPlanBuilding, PLAN_COLOR, USAGE_OPTIONS, usePlanBuildings } from "../lib/planBuildings";
 
-const netList_name = (id: string, nets: { id: string; name: string }[]) => nets.find((n) => n.id === id)?.name ?? (id === "south" ? "南電錶" : "北電錶");
+type StudyMode = "scenario" | "plan" | "sc" | "n1";
+// 左側分析功能選單 (仿商用電力分析軟體);soon = 規劃中,先顯示但不可點
+const STUDIES: { key: string; icon: string; label: string; desc: string; soon?: boolean }[] = [
+  { key: "scenario", icon: "⚡", label: "潮流分析", desc: "時間點預測、手動 what-if" },
+  { key: "plan", icon: "🏢", label: "新增建物", desc: "規劃建物與變壓器" },
+  { key: "sc", icon: "💥", label: "短路分析", desc: "IEC 60909 遮斷容量檢核" },
+  { key: "n1", icon: "🔌", label: "N-1 事故", desc: "單一設備故障影響排名" },
+  { key: "motor", icon: "🌀", label: "馬達啟動", desc: "冰水主機啟動瞬間的電壓降", soon: true },
+  { key: "pf", icon: "🔋", label: "功因改善", desc: "電容最佳位置與容量、功因與無功購電", soon: true },
+  { key: "ts", icon: "📈", label: "24 小時潮流", desc: "整天逐時潮流,看哪個時段先過載", soon: true },
+];
 
 function markersFrom(result: PowerFlowResult, buildings: BuildingSummary[], net: string): MapMarker[] {
   const tr = new Map(result.transformer_loadings.map((t) => [t.transformer_id, t.load_ratio_percent]));
@@ -68,20 +74,19 @@ export default function Scenario() {
   const [ts, setTs] = useState<string>();          // 模擬時間點 "YYYY-MM-DD HH:mm"
   const [pvf, setPvf] = useState<number>(0.8);     // 太陽能出力係數
 
-  // 中間區檢視:地圖 / 單線圖 / 設備檢核 / 方案比較 (仿商用軟體的 Study Case 工作流程)
-  const [view, setView] = useState<"map" | "sld" | "check" | "n1" | "cases">("map");
-  const [graph, setGraph] = useState<TopologyGraph>();
-  const [runDesc, setRunDesc] = useState<{ kind: string; desc: string } | null>(null);   // 最近一次模擬的設定摘要 (存方案用)
-  const [caseName, setCaseName] = useState("");
-
   const [networks, setNetworks] = useState<{ id: string; name: string }[]>([]);   // 可切換電網 (南/北)
   const [currentNet, setCurrentNet] = useState(getNetwork());                       // 當前電網 (state → 切換重抓重繪,不刷頁)
   useEffect(() => { api.networks().then(setNetworks).catch(() => undefined); }, []);
 
   // 規劃建物(what-if 新增建物;此版純前端 localStorage,尚未接潮流)
-  const [mode, setMode] = useState<"scenario" | "plan">("scenario");
+  const [mode, setMode] = useState<StudyMode>("scenario");
+  // 短路分析 / N-1:結果依電網各自保留,切換電網時清空
+  const [scParams, setScParams] = useState<ShortCircuitParams>(SC_DEFAULTS);
+  const [scRes, setScRes] = useState<ShortCircuitReport | null>(null);
+  const [scSel, setScSel] = useState<string | null>(null);
+  const [n1Res, setN1Res] = useState<N1Report | null>(null);
+  const [n1Sel, setN1Sel] = useState<string | null>(null);
   const { items: plans, add: addPlan, update: updatePlan, remove: removePlan } = usePlanBuildings(currentNet);
-  const studies = useStudyCases(currentNet);
   const [placing, setPlacing] = useState(false);
   const [selPlan, setSelPlan] = useState<string | null>(null);
   const [planCmp, setPlanCmp] = useState<PlanSimulateResult | null>(null);   // 加入模擬結果
@@ -114,9 +119,7 @@ export default function Scenario() {
         id: p.id, name: p.name, cable_length_m: p.cableLength_m, cross_section_mm2: null,
         transformers: p.transformers.map((t) => ({ capacity_kva: t.capacity_kva, lv_voltage: t.lv_voltage, load_kw: t.load_kw, pf: t.pf })),
       })),
-    }).then((r) => {
-      setPlanCmp(r); setSelPlan(null);
-      setRunDesc({ kind: "新增建物", desc: plans.map((p) => `${p.name}(${p.transformers.map((t) => `${t.capacity_kva}kVA/${t.load_kw}kW`).join("+")})`).join("、") }); setScenario(r.scenario, "whatif", currentNet, "新增建物"); })
+    }).then((r) => { setPlanCmp(r); setSelPlan(null); setScenario(r.scenario, "whatif", currentNet, "新增建物"); })
       .catch((e) => message.error(String(e.message ?? e))).finally(() => setRunning(false));
   };
 
@@ -132,8 +135,8 @@ export default function Scenario() {
   useEffect(() => {
     setCmp(null); setScenario(null); setTs(undefined);
     setZone(undefined); setZoneKw(null); setTr(undefined); setTrKva(null); setFd(undefined); setFdM(null);
-    setSelPlan(null); setPlacing(false); setPlanCmp(null); setRunDesc(null); setGraph(undefined);
-    api.topology().then(setGraph).catch(() => undefined);
+    setSelPlan(null); setPlacing(false); setPlanCmp(null);
+    setScRes(null); setScSel(null); setN1Res(null); setN1Sel(null);
     Promise.all([api.dashboard(), api.powerflow(), api.buildings(), api.transformers(), api.feeders()])
       .then(([d, p, b, t, f]) => { setBase(d); setBasePf(p); setBuildings(b); setTrafos(t); setFeeders(f); setTotal(d.total_load_kw); })
       .catch((e) => message.error(String(e.message ?? e)));
@@ -142,7 +145,7 @@ export default function Scenario() {
   const runForecast = () => {
     if (!ts) { message.warning("請先選擇模擬時間點"); return; }
     setRunning(true);
-    api.runForecast({ timestamp: ts, pv_factor: pvf }).then((c) => { setCmp(c); setRunDesc({ kind: "時間點預測", desc: `${ts},太陽能 ×${pvf}` }); setScenario(c.scenario, "whatif", currentNet, `預測 ${ts}`); })
+    api.runForecast({ timestamp: ts, pv_factor: pvf }).then((c) => { setCmp(c); setScenario(c.scenario, "whatif", currentNet, `預測 ${ts}`); })
       .catch((e) => message.error(String(e.message ?? e))).finally(() => setRunning(false));
   };
 
@@ -176,47 +179,48 @@ export default function Scenario() {
     }
     if (tr && trKva != null) req.transformer_capacities = { [tr]: trKva };
     if (fd && fdM != null) req.feeder_lengths = { [fd]: fdM };
-    const parts: string[] = [];
-    if (req.total_load_kw != null) parts.push(`總負載 ${req.total_load_kw} kW`);
-    if (zone && zoneKw != null) parts.push(`${zone}棟 ${Math.round(zoneKw)} kW`);
-    if (tr && trKva != null) parts.push(`${trafos.find((t) => t.id === tr)?.name ?? tr} → ${trKva} kVA`);
-    if (fd && fdM != null) parts.push(`${feeders.find((f) => f.id === fd)?.name ?? fd} → ${Math.round(fdM)} m`);
     setRunning(true);
-    api.runScenario(req).then((c) => { setCmp(c); setRunDesc({ kind: "手動 what-if", desc: parts.join("、") || "無變更" }); setScenario(c.scenario, "whatif", currentNet, "情境模擬"); }).catch((e) => message.error(String(e.message ?? e))).finally(() => setRunning(false));
+    api.runScenario(req).then((c) => { setCmp(c); setScenario(c.scenario, "whatif", currentNet, "情境模擬"); }).catch((e) => message.error(String(e.message ?? e))).finally(() => setRunning(false));
   };
   const reset = () => { setTotal(base?.total_load_kw ?? 0); setZone(undefined); setZoneKw(null); setTr(undefined); setTrKva(null); setFd(undefined); setFdM(null); setCmp(null); setScenario(null); setTs(undefined); };
 
   const shown = cmp ? cmp.scenario : basePf;
-  const mapResult = mode === "plan" && planCmp ? planCmp.scenario : shown;   // 加入模擬後,既有建物依新潮流重新上色
-  const markers = useMemo(() => (mapResult ? markersFrom(mapResult, buildings, currentNet) : []), [mapResult, buildings, currentNet]);
+  const mapResult = mode === "plan" && planCmp ? planCmp.scenario : mode === "scenario" ? shown : basePf;   // 加入模擬後,既有建物依新潮流重新上色
+  const pfMarkers = useMemo(() => (mapResult ? markersFrom(mapResult, buildings, currentNet) : []), [mapResult, buildings, currentNet]);
+  // 短路:每棟上色 = 該棟低壓主斷路器遮斷容量使用率 (沿用負載率色階:≥100% 紅)
+  const markers = useMemo(() => {
+    if (mode !== "sc" || !scRes) return pfMarkers;
+    const byId = scRatioByBuildingId(scRes);
+    const byLetter = new Map<string, number>();
+    for (const b of buildings) { const v = byId.get(b.id); if (v != null) { const L = buildingLetter(b.id); byLetter.set(L, Math.max(byLetter.get(L) ?? 0, v)); } }
+    return pfMarkers.map((m) => ({ ...m, ratio: byLetter.get(m.letter) ?? null }));
+  }, [mode, scRes, pfMarkers, buildings]);
+  // 短路選取母線 → 聚焦該棟;N-1 選取 → 停電範圍紅色亮起
+  const scFocus = useMemo(() => {
+    const r = scRes?.rows.find((x) => x.bus === scSel);
+    return r?.buildings[0] ? buildingLetter(r.buildings[0]) : null;
+  }, [scRes, scSel]);
+  const n1Outage = useMemo(() => {
+    const r = n1Res?.rows.find((x) => n1Key(x) === n1Sel);
+    if (!r) return undefined;
+    const names = new Set(r.buildings);
+    return new Set(buildings.filter((b) => names.has(b.name)).map((b) => buildingLetter(b.id)));
+  }, [n1Res, n1Sel, buildings]);
+  const runSc = () => {
+    setRunning(true); setScSel(null);
+    api.shortCircuit(scParams).then(setScRes).catch((e) => message.error(String(e.message ?? e))).finally(() => setRunning(false));
+  };
+  const runN1 = () => {
+    setRunning(true); setN1Sel(null);
+    api.contingency().then(setN1Res).catch((e) => message.error(String(e.message ?? e))).finally(() => setRunning(false));
+  };
+  const netName = (networks.find((n) => n.id === currentNet)?.name) ?? (currentNet === "south" ? "南電錶" : "北電錶");
+  const study = STUDIES.find((x) => x.key === mode)!;
   // 加入模擬後:規劃建物 id→負載率,交給地圖以熱力色階替鬼影上色
   const planRatios = useMemo(() => {
     if (!planCmp) return undefined;
     return Object.fromEntries(planCmp.building_loadings.map((b) => [b.id, b.load_ratio_percent]));
   }, [planCmp]);
-  const active = mode === "plan" ? planCmp : cmp;   // 目前顯示中的 前/後 對比
-  const activeSum = useMemo(() => (active ? checkSummary(buildChecks(active.scenario)) : null), [active]);
-  const netName = netList_name(currentNet, networks);
-  const saveCase = () => {
-    if (!active || !runDesc) return;
-    const name = caseName.trim() || `方案 ${String.fromCharCode(65 + studies.items.length % 26)}`;
-    studies.save(name, runDesc.kind, runDesc.desc, active.base, active.scenario);
-    setCaseName("");
-    message.success(`已儲存「${name}」,可在「方案比較」並排檢視`);
-  };
-  const saveBox = active && runDesc && (
-    <div style={{ background: "#f6f8fc", border: "1px solid #e3e8f2", borderRadius: 6, padding: 8, marginBottom: 10 }}>
-      <div style={{ fontSize: 12, color: "#666", marginBottom: 6, lineHeight: 1.5 }}>
-        <Tag style={{ margin: 0 }}>{runDesc.kind}</Tag> {runDesc.desc}
-        {activeSum && <div style={{ marginTop: 4 }}>設備檢核:<b style={{ color: activeSum.fail ? "#cf1322" : "#3f8600" }}>不合格 {activeSum.fail}</b>、<b style={{ color: activeSum.warn ? "#d46b08" : "#3f8600" }}>注意 {activeSum.warn}</b>
-          <a style={{ marginInlineStart: 8 }} onClick={() => setView("check")}>看明細</a></div>}
-      </div>
-      <div style={{ display: "flex", gap: 6 }}>
-        <Input size="small" placeholder={`方案 ${String.fromCharCode(65 + studies.items.length % 26)}`} value={caseName} onChange={(e) => setCaseName(e.target.value)} onPressEnter={saveCase} />
-        <Button size="small" type="primary" onClick={saveCase}>儲存為方案</Button>
-      </div>
-    </div>
-  );
   const switchNet = (id: string) => { if (id !== currentNet) { setNetwork(id); setCurrentNet(id); } };
   const netList = networks.length ? networks : [{ id: "north", name: "北電錶" }, { id: "south", name: "南電錶" }];
   const newOverload = useMemo(() => {
@@ -229,11 +233,27 @@ export default function Scenario() {
   if (!base || !basePf) return <Spin size="large" style={{ display: "block", marginTop: 120 }} />;
 
   return (
-    <div className="cmd-stagger" style={{ height: "100%", display: "grid", gridTemplateColumns: "300px 1fr 320px", gap: 10 }}>
+    <div className="cmd-stagger" style={{ height: "100%", display: "grid", gridTemplateColumns: "300px 1fr 320px", gridTemplateRows: "minmax(0, 1fr)", gap: 10 }}>
       {/* 左:情境設定 */}
-      <Card size="small" title={<span className="cmd-accentbar">{mode === "scenario" ? "情境設定" : "規劃建物"}</span>} style={{ height: "100%", display: "flex", flexDirection: "column" }} styles={{ body: { flex: 1, minHeight: 0, overflow: "auto" } }}>
-        <Segmented block size="small" value={mode} onChange={(v) => setMode(v as "scenario" | "plan")} style={{ marginBottom: 10 }}
-          options={[{ label: "情境模擬", value: "scenario" }, { label: "新增建物", value: "plan" }]} />
+      <Card size="small" title={<span className="cmd-accentbar">分析功能</span>} style={{ height: "100%", display: "flex", flexDirection: "column" }} styles={{ body: { flex: 1, minHeight: 0, overflow: "auto" } }}>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4, marginBottom: 4 }}>
+          {STUDIES.map((x) => {
+            const on = x.key === mode;
+            const btn = (
+              <div key={x.key} onClick={() => !x.soon && setMode(x.key as StudyMode)}
+                style={{ padding: "5px 6px", borderRadius: 6, cursor: x.soon ? "not-allowed" : "pointer", opacity: x.soon ? 0.45 : 1,
+                  border: `1px solid ${on ? "#1677ff" : "#e8e8e8"}`, background: on ? "#e6f4ff" : "#fff" }}>
+                <div style={{ fontSize: 12.5, fontWeight: 700, color: on ? "#1677ff" : "#333" }}>{x.icon} {x.label}</div>
+                <div style={{ fontSize: 10.5, color: "#999", lineHeight: 1.3 }}>{x.soon ? "規劃中" : x.desc}</div>
+              </div>
+            );
+            return x.soon ? <Tooltip key={x.key} title={x.desc}>{btn}</Tooltip> : btn;
+          })}
+        </div>
+        <Divider style={{ margin: "8px 0" }} orientation="left" plain>{study.icon} {study.label}</Divider>
+
+        {mode === "sc" && <ShortCircuitParamsPanel value={scParams} onChange={setScParams} onRun={runSc} running={running} />}
+        {mode === "n1" && <N1ParamsPanel onRun={runN1} running={running} />}
 
         {mode === "plan" && (
           <>
@@ -319,9 +339,10 @@ export default function Scenario() {
       <Card size="small" style={{ height: "100%" }}
         title={
           <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-            <Segmented size="small" value={view} onChange={(v) => setView(v as typeof view)}
-              options={[{ label: "地圖", value: "map" }, { label: "單線圖", value: "sld" }, { label: "設備檢核", value: "check" }, { label: "N-1 掃描", value: "n1" }, { label: `方案比較${studies.items.length ? `(${studies.items.length})` : ""}`, value: "cases" }]} />
-            <span style={{ fontSize: 12, color: active ? "#d46b08" : "#999", fontWeight: 600 }}>{active ? "模擬後" : "現況"}</span>
+            {mode === "sc" ? (scRes ? "低壓主斷路器 遮斷容量使用率" : "短路分析(尚未執行)")
+              : mode === "n1" ? (n1Sel ? "停電範圍" : "N-1 事故掃描")
+              : mode === "plan" ? (planCmp ? "加入規劃建物後負載分布" : "現況負載分布")
+              : cmp ? "模擬後負載分布" : "現況負載分布"}
             {/* 電網切換 (南/北),與地圖頁一致;南電錶模型開發中就近標示 */}
             {netList.map((n) => (
               <Tag key={n.id} color={n.id === currentNet ? "geekblue" : "default"} style={{ cursor: "pointer", opacity: n.id === currentNet ? 1 : 0.7, fontWeight: 700 }}
@@ -333,33 +354,17 @@ export default function Scenario() {
           </span>
         }
         styles={{ body: { padding: 8, height: "calc(100% - 39px)", display: "flex", flexDirection: "column" } }}
-        extra={(view === "map" || view === "sld") &&
+        extra={
+          mode === "n1" ? <span style={{ fontSize: 12, color: "#999" }}>點右側清單 → 紅色為停電建物</span> :
+          mode === "sc" ? <span style={{ fontSize: 12, color: "#999" }}><Tag color="#52c41a">&lt;50%</Tag><Tag color="#fadb14">50–80%</Tag><Tag color="#fa8c16">80–100%</Tag><Tag color="#ff4d4f">不足 &gt;100%</Tag></span> :
           <span style={{ fontSize: 12, color: "#999" }}>
             <Tag color="#52c41a">正常</Tag><Tag color="#fadb14">中載</Tag><Tag color="#fa8c16">吃緊</Tag><Tag color="#ff4d4f">過載&gt;100%</Tag>
           </span>
         }>
-        {view === "sld" && (
-          <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
-            {graph && mapResult ? <SingleLineSvg graph={graph} pf={mapResult} onSelect={() => undefined} /> : <Spin style={{ display: "block", marginTop: 80 }} />}
-          </div>
-        )}
-        {view === "check" && mapResult && (
-          <div style={{ flex: 1, minHeight: 0, padding: 4 }}>
-            <EquipmentCheckTable pf={active ? active.scenario : mapResult} before={active?.base} title={`${netName} · ${active ? `模擬後(${runDesc?.kind ?? ""})` : "現況"}`} />
-          </div>
-        )}
-        {view === "n1" && (
-          <div style={{ flex: 1, minHeight: 0, padding: 4 }}>
-            <N1ContingencyTable net={currentNet} netName={netName} />
-          </div>
-        )}
-        {view === "cases" && (
-          <div style={{ flex: 1, minHeight: 0, padding: 4 }}>
-            <StudyCaseCompare cases={studies.items} onRemove={studies.remove} onRename={studies.rename} netName={netName} />
-          </div>
-        )}
-        <div style={{ flex: 1, minHeight: 0, display: view === "map" ? "flex" : "none", justifyContent: "center" }}>
+        <div style={{ flex: 1, minHeight: 0, display: "flex", justifyContent: "center" }}>
           {shown && <CampusMapStatic markers={markers} fitHeight hideLegend
+            highlight={mode === "n1" ? n1Outage : undefined} outage={mode === "n1" && !!n1Outage}
+            focusLetter={mode === "sc" ? scFocus : undefined}
             planBuildings={plans}
             placingPlan={mode === "plan" && placing}
             selectedPlanId={selPlan}
@@ -371,15 +376,16 @@ export default function Scenario() {
       </Card>
 
       {/* 右:規劃建物規格編輯 / 前後對比 */}
-      <Card size="small" title={<span className="cmd-accentbar">{mode === "plan" ? "建物規格" : "修改前 / 後對比"}</span>} style={{ height: "100%", display: "flex", flexDirection: "column" }} styles={{ body: { flex: 1, minHeight: 0, overflow: "auto" } }}>
-        {mode === "plan" ? (
+      <Card size="small" title={<span className="cmd-accentbar">{mode === "plan" ? "建物規格" : mode === "sc" ? "短路電流" : mode === "n1" ? "事故影響排名" : "修改前 / 後對比"}</span>} style={{ height: "100%", display: "flex", flexDirection: "column" }} styles={{ body: { flex: 1, minHeight: 0, overflow: "auto" } }}>
+        {mode === "sc" ? (scRes ? <ShortCircuitResults data={scRes} netName={netName} selected={scSel} onSelect={setScSel} /> : <Empty description="設定左側參數後按「執行短路分析」" style={{ paddingTop: 50 }} />)
+        : mode === "n1" ? (n1Res ? <N1Results data={n1Res} netName={netName} selected={n1Sel} onSelect={setN1Sel} /> : <Empty description="按左側「執行 N-1 掃描」" style={{ paddingTop: 50 }} />)
+        : mode === "plan" ? (
           planCmp ? (
             <div style={{ fontSize: 13 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
                 <b style={{ color: PLAN_COLOR }}>加入 {plans.length} 棟後</b>
                 <Button size="small" onClick={() => setPlanCmp(null)}>繼續編輯</Button>
               </div>
-              {saveBox}
               <CompareRow label="總負載" before={planCmp.base.total_load_kw} after={planCmp.scenario.total_load_kw} unit="kW" />
               <CompareRow label="系統損耗" before={planCmp.base.system_loss_kw} after={planCmp.scenario.system_loss_kw} unit="kW" />
               <CompareRow label="最低電壓" before={planCmp.base.min_voltage_pu} after={planCmp.scenario.min_voltage_pu} unit="pu" worseWhenUp={false} />
@@ -466,7 +472,6 @@ export default function Scenario() {
           )
         ) : !cmp ? <Empty description="設定左側參數後按「執行模擬」" style={{ paddingTop: 50 }} /> : (
           <>
-            {saveBox}
             <CompareRow label="總負載" before={cmp.base.total_load_kw} after={cmp.scenario.total_load_kw} unit="kW" />
             <CompareRow label="系統損耗" before={cmp.base.system_loss_kw} after={cmp.scenario.system_loss_kw} unit="kW" />
             <CompareRow label="　鐵損(空載)" before={cmp.base.iron_loss_kw} after={cmp.scenario.iron_loss_kw} unit="kW" />
