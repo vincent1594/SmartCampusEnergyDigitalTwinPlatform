@@ -166,18 +166,27 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
 
   // ECharts option 固定 identity:只在曲線資料/marker/主題變動時重算,
   // 不被 KPI 進場動畫每幀重渲染 churn(否則 setOption 連發會打斷曲線進場動畫)。
+  // Y 軸固定刻度:以該電網全期可選日中的最高尖峰取整 (北 4,000 / 南 2,000 kW),切換日期時刻度不變,各日高低可直接比較。
+  const yFixed = useMemo(() => {
+    const mx = Math.max(0, ...(dayOptions ?? []).map((d) => d.peak_kw));
+    if (!mx) return undefined;
+    const step = 10 ** Math.floor(Math.log10(mx)) / 2;
+    const max = Math.ceil(mx / step) * step;
+    return { min: 0, max, interval: max / 4 };
+  }, [dayOptions]);
+
   const chartOption = useMemo(() => ({
     animationDuration: 900,
     grid: { left: 36, right: 10, top: 14, bottom: 18 },
     tooltip: { trigger: "axis", valueFormatter: (v: number) => `${v} kW` },
     xAxis: { type: "category", data: trendX, boundaryGap: false, axisLabel: { color: C.muted, fontSize: 9 }, axisLine: { lineStyle: { color: C.border } } },
-    yAxis: { type: "value", axisLabel: { color: C.muted, fontSize: 9 }, splitLine: { lineStyle: { color: dark ? "#12283f" : "#f0f0f0" } } },
+    yAxis: { type: "value", ...(real && yFixed ? yFixed : {}), axisLabel: { color: C.muted, fontSize: 9 }, splitLine: { lineStyle: { color: dark ? "#12283f" : "#f0f0f0" } } },
     series: [{
       type: "line", smooth: true, data: trendY, showSymbol: false, cursor: "ew-resize",
       lineStyle: { color: C.accent, width: 2 }, areaStyle: { color: dark ? "rgba(0,229,255,.18)" : "rgba(22,119,255,.12)" },
       markPoint: { symbol: "pin", symbolSize: 30, data: [{ coord: [markIdx, markVal], value: Math.round(markVal) }], label: { show: true, fontSize: 9, color: "#fff", formatter: "基準" }, itemStyle: { color: C.accent } },
     }],
-  }), [trendX, trendY, markIdx, markVal, dark, C.muted, C.border, C.accent]);
+  }), [trendX, trendY, markIdx, markVal, dark, C.muted, C.border, C.accent, real, yFixed]);
 
   // 負載率最高的變壓器(顯示在「最大變壓器」KPI 後)
   const maxTr = useMemo(() => pf.transformer_loadings.reduce<typeof pf.transformer_loadings[number] | null>(
