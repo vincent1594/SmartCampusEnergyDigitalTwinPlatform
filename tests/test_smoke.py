@@ -50,7 +50,8 @@ def test_powerflow_sane(client, nid):
 
 # 基準值 (2026-11-16 本機實測)。刻意修改模型後數字合理變動 → 更新這裡即可。
 BASELINE = {
-    "north": {"total_load_kw": 4220.1, "system_loss_kw": 62.0, "max_transformer_load_ratio_percent": 56.5},
+    # 北:2026-12-08 起 EMS 抄表抖動平滑 (原 4220.1 / 62.0 / 56.5)
+    "north": {"total_load_kw": 3511.7, "system_loss_kw": 58.1, "max_transformer_load_ratio_percent": 46.9},
     # 南:2026-12-08 起改 EMS 電錶實測基準 (S3,全期系統尖峰 2022-09-15 19:00)
     "south": {"total_load_kw": 1844.5, "system_loss_kw": 20.9, "max_transformer_load_ratio_percent": 42.6},
 }
@@ -132,3 +133,17 @@ def test_south_eui_measured(client):
     j = client.get("/api/south/eui").json()
     assert j["period"] and {b["letter"] for b in j["buildings"]} == {"E", "H1", "H2", "H6", "U", "O"}
     assert 6.0e6 < j["campus_annual_kwh"] < 7.5e6
+
+
+def test_north_ems_smoothing_conserves_energy():
+    """北電錶抄表抖動平滑:總能量守恆 (< 0.1%)、尖峰時刻不變、鋸齒度大幅下降。"""
+    from networks.north.data.ems_loads import read_feeder_ems_all, read_feeder_ems_all_raw
+    fc = [f"VCB{i}" for i in range(1, 12)]
+    sm, raw = read_feeder_ems_all(), read_feeder_ems_all_raw()
+    assert abs(sm[fc].sum().sum() / raw[fc].sum().sum() - 1) < 0.001
+    tot = sm.set_index("dt")[fc].sum(axis=1)
+    assert str(tot.idxmax()) == "2023-06-08 14:00:00"
+
+    def rough(s):
+        return ((s - (s.shift(1) + s.shift(-1)) / 2).abs().resample("D").mean() / s.resample("D").mean()).median()
+    assert rough(tot) < 0.1 < rough(raw.set_index("dt")[fc].sum(axis=1))

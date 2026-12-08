@@ -6,6 +6,12 @@ EMS 實測負載分配 (S0)
 
 資料來源: dataset/11205-06(北).xlsx  (2023/05-06 逐時, HTML 格式)
 EMS 饋線欄 VCB1~VCB12 直接對應模型 FEEDERS 同名饋線。
+
+抄表抖動平滑 (2026-12):EMS 逐時值 = 相鄰兩次抄表讀數差,抄表時點不固定 → 相鄰小時用量互相錯置,
+全期每條饋線皆呈「一高一低」鋸齒 (日鋸齒度中位數 0.34;例:2023/06/08 12–16 時 4045/2698/4220/2909/3920)。
+本模組對外讀取函式 (_read_ems / read_feeder_ems_all) 一律回傳中心加權 [¼,½,¼] 平滑值
+(鋸齒度 → 0.04、總能量守恆、時間不位移;資料首尾以可用鄰點重新加權)。原始值見 *_raw()。
+全期 (2023/03–06) 無缺漏、無全表停擺、無負值,故北電錶僅需此一項處理 (南電錶另有斷線/補傳處理)。
 """
 
 import glob
@@ -24,7 +30,7 @@ _COLS = ["dt", "總", "VCB1", "VCB2", "VCB3", "VCB4", "VCB5", "VCB6",
 
 
 @lru_cache(maxsize=1)
-def _read_ems():
+def _read_ems_raw():
     f = str(EMS_FILE)
     try:
         t = pd.read_excel(f, sheet_name=0, header=None)   # 真 .xlsx
@@ -59,7 +65,7 @@ def _read_one_ems(f):
 
 
 @lru_cache(maxsize=1)
-def read_feeder_ems_all():
+def read_feeder_ems_all_raw():
     """合併 EMS 內所有「各饋線」檔(3-4、5-6…),依 dt 排序去重。
 
     僅含總盤(無 VCB 分項)的檔(如 9-10月 11209-10)會自動略過,因模型需逐饋線。
@@ -71,9 +77,39 @@ def read_feeder_ems_all():
         if df is not None:
             frames.append(df)
     if not frames:
-        return _read_ems()
+        return _read_ems_raw()
     return (pd.concat(frames, ignore_index=True)
             .drop_duplicates("dt").sort_values("dt").reset_index(drop=True))
+
+
+def _smooth(t: pd.DataFrame) -> pd.DataFrame:
+    """[¼,½,¼] 中心加權平滑 (逐時連續索引);缺鄰點時以可用權重重新正規化 (首尾不變 NaN)。"""
+    cols = [c for c in _COLS[1:] if c in t.columns]
+    d = t.set_index("dt")[cols].astype(float)
+    full = d.reindex(pd.date_range(d.index.min(), d.index.max(), freq="h"))
+    prev, nxt = full.shift(1), full.shift(-1)
+    num = full * 0.5 + prev.fillna(0) * 0.25 + nxt.fillna(0) * 0.25
+    w = 0.5 + prev.notna() * 0.25 + nxt.notna() * 0.25
+    sm = (num / w).where(full.notna()).reindex(d.index)
+    out = t.copy()
+    out[cols] = sm.to_numpy()
+    return out
+
+
+@lru_cache(maxsize=1)
+def read_feeder_ems_all():
+    """全期各饋線逐時 (平滑後)。所有消費端 (基準潮流/日曲線/需量/XGBoost/契約/決策樹) 皆經此。"""
+    return _smooth(read_feeder_ems_all_raw())
+
+
+@lru_cache(maxsize=1)
+def _read_ems():
+    """單檔期間 (11205-06,2023/05–06) 各饋線逐時 (平滑後)。
+    取自全期平滑結果再截期間 → 5/1 00:00 的平滑會用到 4/30 23:00,與全期讀取一致。"""
+    raw = _read_ems_raw()
+    allp = read_feeder_ems_all()
+    sub = allp[(allp["dt"] >= raw["dt"].min()) & (allp["dt"] <= raw["dt"].max())].reset_index(drop=True)
+    return sub if len(sub) == len(raw) else _smooth(raw)
 
 
 def get_feeder_kw(timestamp=DEFAULT_TIMESTAMP):

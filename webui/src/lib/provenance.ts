@@ -28,7 +28,7 @@ export const PROVENANCE: ProvenanceItem[] = [
   { feature: "電網拓樸(線徑/容量/VCB 接線)", tier: "measured", source: "校內單線圖 / 設備清冊", note: "pandapower 建模基礎(饋線長度除外,見下方)", page: "校園總覽 · 設備查詢" },
 
   // 🔵 模型推算
-  { feature: "電壓 / 負載率 / 系統損耗 / 市電進線", tier: "model", source: "pandapower Newton-Raphson 潮流", note: "基準=EMS 實測尖峰日 2023/06/08 14:00(全期最高負載日,4,220kW);校園總覽可拖曳日曲線看各時段,規劃模擬另做 what-if(含地圖新增建物疊入潮流)", page: "校園總覽 · 規劃模擬" },
+  { feature: "電壓 / 負載率 / 系統損耗 / 市電進線", tier: "model", source: "pandapower Newton-Raphson 潮流", note: "基準=EMS 實測尖峰日 2023/06/08 14:00(全期最高負載日,3,512kW;已做抄表抖動平滑,原始逐時 4,220 為抖動高點);校園總覽可拖曳日曲線看各時段,規劃模擬另做 what-if(含地圖新增建物疊入潮流)", page: "校園總覽 · 規劃模擬" },
   { feature: "逐時負載預測", tier: "model", source: "XGBoost(11 饋線各一模型)", note: "需量預測加學期行事曆+近期負載(lag)特徵 → 逐週不同、含假日(3–5月訓/6月驗,MAPE~20%);電費 / EUI 年用電 / 模擬時點用純時間版", page: "能源管理 · 規劃模擬" },
 
   // 🟡 假設·待校正
@@ -54,6 +54,7 @@ export const LIMITATIONS: string[] = [
   "需量預測已加學期行事曆+近期負載特徵(逐週不同、含假日);但電費/EUI 年預測仍為純時間版,無季節 → 夏季可能偏低。實測氣溫對本校負載預測力弱(已驗證),真正驅動為學期行事曆。",
   "需量預測為 holdout(3–5月訓練、6月驗證);無 7–8 月暑假資料,故無法預測暑假等未見過的狀態。",
   "逐時 kW 以 1 小時積分為度數;台電以 15 分鐘需量計,屬規劃估算。",
+  "EMS 逐時值有抄表時點抖動(相鄰小時一高一低,南北電錶皆然),全平台改用 [¼,½,¼] 平滑值(總能量守恆)。平滑後為小時平均需量,低於台電 15 分鐘最高需量 → 尖峰與超約罰款為下界,宜以電費單最高需量校正。",
   "超約罰款簡化為單一經常契約 vs 全月最高需量。",
   "EUI 各棟以負載占比近似;樓地板 < 2,000 m² 易受分母放大失真,僅供參考。",
   "設備汰換為相對風險排序,需現場檢測(油測 / 紅外線)佐證。",
@@ -92,7 +93,8 @@ export interface VerifyItem { item: string; done: boolean; owner: string; impact
 export const VERIFY: VerifyItem[] = [
   { item: "契約容量 3,250 kW", done: true, owner: "營繕組", impact: "全部需量 / 罰款計算的基準" },
   { item: "台電實際費率與合約條件", done: false, owner: "營繕組", impact: "校正電費與超約罰款" },
-  { item: "實際超約罰款帳單", done: false, owner: "營繕組", impact: "對照估算 ~NT$ 231 萬/年準不準" },
+  { item: "實際超約罰款帳單", done: false, owner: "營繕組", impact: "對照估算超約罰款 ~NT$ 47 萬/年(下界;平滑前為 231 萬)準不準" },
+  { item: "台電電費單「最高需量」(15 分鐘)", done: false, owner: "營繕組", impact: "校正北電錶尖峰:平滑後小時平均 3,512 kW vs 原始逐時 4,220 kW,真實 15 分鐘需量介於其間或更高" },
   { item: "變壓器實際屆齡 / 廠牌年份", done: false, owner: "現場 / 財產清冊", impact: "核對汰換優先序" },
   { item: "學校 EUI 歷史申報值", done: false, owner: "營繕組", impact: "校正節能基準" },
   { item: "學期行事曆考試週 / 學期末確切日期", done: false, owner: "教務 / 營繕組", impact: "校正需量預測學期末降載(現僅含端午/清明連假)" },
@@ -109,12 +111,12 @@ export interface RoadmapItem { title: string; status: "done" | "doing" | "planne
 
 export const ROADMAP: RoadmapItem[] = [
   { title: "需量契約預警 + 卸載建議", status: "done" },
-  { title: "契約容量最佳化", status: "done", note: "揭露超約 30%、削峰可省 ~231 萬" },
+  { title: "契約容量最佳化", status: "done", note: "抖動平滑後:尖峰 3,512 kW,超約約 8%、罰款 ~47 萬/年(下界)" },
   { title: "時間電價電費試算", status: "done" },
   { title: "用電強度 EUI", status: "done" },
   { title: "設備汰換風險排序", status: "done" },
   { title: "歷史趨勢 + 互動單線圖", status: "done" },
-  { title: "校園總覽日負載曲線:拖曳基準點看尖峰日各時段", status: "done", note: "基準改 EMS 實測尖峰日(2023/06/08, 4,220kW);拖曳即時連動 KPI/地圖/焦點" },
+  { title: "校園總覽日負載曲線:拖曳基準點看尖峰日各時段", status: "done", note: "基準改 EMS 實測尖峰日(2023/06/08, 3,512kW 平滑後);拖曳即時連動 KPI/地圖/焦點" },
   { title: "驗證中心", status: "done" },
   { title: "微電網建模(C/D、Z 竣工圖):單線圖節點 + 地圖徽章 + 供電路徑本地電源", status: "done", note: "下一步:規劃模擬儲能充放電/發電機控制、地圖圖示" },
   { title: "設備汰換投資回收(NT$/回收年限)", status: "done", note: "高風險群換新總額/年省/回收年限" },
