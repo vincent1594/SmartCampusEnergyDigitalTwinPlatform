@@ -79,7 +79,7 @@ def meter_report() -> dict:
                                       "absorbed_gaps", "absorbed_hours", "lost_gaps", "lost_hours", "negatives",
                                       "outliers", "interpolated_hours", "excluded_hours")}
                    | {"catchup_spread": q["catchup_spread"], "absorbed_regions": q["absorbed_regions"],
-                      "adjusted_day_count": len(q["adjusted_days"])},
+                      "adjusted_day_count": len(q["adjusted_days"]), "h201_offline": q["h201_offline"]},
     }
 
 

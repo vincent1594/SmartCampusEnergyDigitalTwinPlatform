@@ -103,7 +103,7 @@ SCENARIOS = {
     "S3": {"period": "EMS 電錶實測系統尖峰", "load_kw": None, "method": "meter"},
     "S1": {"period": "Excel 規格表平均負載 (各台直接代入)", "load_kw": None, "method": "transformer"},
     # S2 (舊基準):以 PM_H101 MVCB 總盤 95 百分位 1,653 kW 縮放 Excel 分布。
-    #     ⚠ H101 為 EMS 計算之虛擬總表,且重複計入 H201 分表;僅保留供對照。
+    #     ⚠ H101 為 EMS 計算之虛擬總表,且含讀值重複 MP1 的 H104;僅保留供對照。
     "S2": {"period": "EMS MVCB總盤 95百分位 (2023/02~09,舊基準)", "load_kw": 1653.0, "method": "transformer"},
 }
 

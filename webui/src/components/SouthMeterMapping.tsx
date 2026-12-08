@@ -10,6 +10,7 @@ const METHOD: Record<MeterMappingRow["method"], { label: string; color: string; 
   direct: { label: "直接", color: "green", tip: "變壓器 = 對應電錶直接相加" },
   split: { label: "比例拆", color: "orange", tip: "多台變壓器共用一支總表,依 Excel 平均負載比例拆分 (假設)" },
   scaled: { label: "殘差分攤", color: "blue", tip: "分表 × (E01 總表 / Σ分表),把未設分表的殘差依比例分攤,使 E 棟 5 台加總 = E01" },
+  fallback: { label: "實測+暫代", color: "gold", tip: "主電錶實測;主電錶缺值時段以替代估算暫代,該日標為經修正、不參與基準挑選" },
 };
 
 const kw = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleString(undefined, { maximumFractionDigits: 1 }));
@@ -75,7 +76,8 @@ export default function SouthMeterMapping() {
             <div>
               <div style={{ fontWeight: 600, color: "#389e0d", marginBottom: 2 }}>電錶層級驗證</div>
               <div>• <b>PM_H101 MVCB 總盤</b> 為 EMS 計算的虛擬總表:逐時 = 其他 9 支表加總({q.h101_equals_sum9_pct}% 小時一致),非實體量測,不採用。</div>
-              <div>• <b>PM_H201 H2棟1F</b> 為 MP3 盤(H104)分表 → H101 重複計入;南側總量 = H101 − H201。</div>
+              <div>• <b style={{ color: "#cf1322" }}>PM_H104 MP3 盤讀值不可用</b>:MP3(300kVA→H2)與 MP1(1000kVA)接在不同變壓器,但 H104 = 1.005 × H103 + 小量(R² 0.994)→ 實際量到 MP1,採用會重複計入。南側總量 = H101 − H104。</div>
+              <div>• <b>PM_H201 H2棟1F</b> 代表 H2 棟(育成中心):{q.h201_offline.live_from.slice(0, 10)} 才上線,另離線 {q.h201_offline.runs.filter((r) => r.start > q.h201_offline.live_from).map((r) => `${r.start.slice(0, 10)} ${r.hours}h`).join("、")};缺值共 {q.h201_offline.hours.toLocaleString()} 小時以 H104 − H103 暫代。</div>
               <div>• <b>PM_E01</b> ≈ E02~E06 + 約 14 kW 未設分表迴路 → 依比例分攤到 E 棟 5 台。</div>
               <div>• <b>PM_U01 VCB-A</b> 為優活館總表(MPA 盤 U02 約佔 70%,為其分表)。</div>
               <div>• <b>PM_H106</b> 全期為 0(空表);VCB6 用 PM_H107。</div>

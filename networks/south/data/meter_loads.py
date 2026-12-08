@@ -32,7 +32,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .meter_map import (BUILDING_METERS, E_SUBMETERS, EXPECTED_METERS, H6_SPLIT, PHYSICAL_METERS,
+from .meter_map import (BUILDING_METERS, E_SUBMETERS, EXPECTED_METERS, H6_SPLIT, H201_DEAD_RUN_H, PHYSICAL_METERS,
                         SYSTEM_METERS, TRAFO_LOAD, TRAFO_METERS)
 
 DATASET_DIR = Path(__file__).resolve().parent.parent / "dataset"
@@ -129,6 +129,17 @@ def _clean() -> tuple[pd.DataFrame, dict]:
             d.loc[m, c] = np.nan
     rep["outliers"] = outl
 
+    # 1a. H201 上線前與長時間離線 (連續 0 > H201_DEAD_RUN_H 小時) → 缺值 (TR_H2 該時段改用 H104−H103 暫代)
+    h = d["PM_H201"]
+    zero = (h == 0) & d["PM_H104"].notna()
+    run_id = (zero != zero.shift()).cumsum()
+    run_len = zero.groupby(run_id).transform("size")
+    dead = zero & (run_len > H201_DEAD_RUN_H)
+    d.loc[dead, "PM_H201"] = np.nan
+    first_live = h[h > 0].index.min()
+    runs = [{"start": str(g.index[0]), "hours": len(g)} for _, g in h[dead].groupby(run_id[dead])]
+    rep["h201_offline"] = {"live_from": str(first_live), "hours": int(dead.sum()), "runs": runs}
+
     # 1b. 短斷線守恆補值:相鄰者合併成區段 → 內插補形狀 → 區段內各表等比例縮放回原始能量
     clusters: list[list[int]] = []
     for i, j in absorbed:
@@ -149,14 +160,19 @@ def _clean() -> tuple[pd.DataFrame, dict]:
         regions.append({"start": str(d.index[a]), "end": str(d.index[b - 1]), "scale": round(tf, 3)})
     rep["absorbed_regions"] = regions
 
-    before = int(d[SYSTEM_METERS].isna().any(axis=1).sum())
+    measured = [m for m in SYSTEM_METERS if m != "PM_H201"]   # H201 離線另計 (有暫代)
+    before = int(d[measured].isna().any(axis=1).sum())
     d = d.interpolate(method="time", limit=INTERP_LIMIT_H, limit_area="inside")
-    after = int(d[SYSTEM_METERS].isna().any(axis=1).sum())
+    after = int(d[measured].isna().any(axis=1).sum())
     rep["interpolated_hours"] = before - after
     rep["excluded_hours"] = after
 
-    # 有任何清洗修正 (補傳攤回 / 守恆補值 / 遺失 / 負值 / 離群 / 內插) 的日子 → 不參與尖峰挑選
-    touched = (raw.reindex(full_idx).astype(float) != d).any(axis=1) | d[SYSTEM_METERS].isna().any(axis=1)
+    # 有任何清洗修正 (補傳攤回 / 守恆補值 / 遺失 / 負值 / 離群 / 內插 / H2 暫代) 的日子 → 不參與尖峰挑選
+    # (H104 讀值不採用,其差異不計;NaN != NaN 亦不視為修正)
+    r0 = raw.reindex(full_idx).astype(float)
+    cols = [c for c in d.columns if c != "PM_H104"]
+    diff = (r0[cols] != d[cols]) & ~(r0[cols].isna() & d[cols].isna())
+    touched = diff.any(axis=1) | d[SYSTEM_METERS].isna().any(axis=1)
     adj_days = sorted({t.strftime("%Y-%m-%d") for t in full_idx[touched.to_numpy()]})
     rep["adjusted_days"] = adj_days
     return d, rep
@@ -197,15 +213,23 @@ def trafo_frame() -> pd.DataFrame:
     for t, w in H6_SPLIT.items():
         out[t] = d["PM_H601"] * w / h6w
     for t, spec in TRAFO_METERS.items():
-        if spec["method"] == "direct":
+        if spec["method"] in ("direct", "fallback"):
             out[t] = d[spec["meters"]].sum(axis=1, min_count=len(spec["meters"]))
+    out["TR_H2"] = out["TR_H2"].fillna(h2_proxy())
     return out[list(TRAFO_METERS)]
 
 
 @lru_cache(maxsize=1)
+def h2_proxy() -> pd.Series:
+    """H201 缺值時段的 H2 暫代值 = max(H104 − H103, 0) (平滑後)。H104 讀值 ≈ H103 + H2 小量。"""
+    d = smoothed_meters()
+    return (d["PM_H104"] - d["PM_H103"]).clip(lower=0)
+
+
+@lru_cache(maxsize=1)
 def system_total() -> pd.Series:
-    """南側系統逐時總用電 kW (= Σ 變壓器 = Σ SYSTEM_METERS);任一表缺值的小時為 NaN。"""
-    return smoothed_meters()[SYSTEM_METERS].sum(axis=1, min_count=len(SYSTEM_METERS))
+    """南側系統逐時總用電 kW (= Σ 14 台變壓器;H201 缺值時含 H2 暫代);任一台缺值的小時為 NaN。"""
+    return trafo_frame().sum(axis=1, min_count=len(TRAFO_METERS))
 
 
 @lru_cache(maxsize=1)
@@ -268,6 +292,7 @@ def meter_table() -> list[dict]:
                 t = tr["name"]
                 spec = TRAFO_METERS[t]
                 s = tf[t].dropna()
+                live = clean_meters()[spec["meters"]].notna().all(axis=1)   # 主電錶實測覆蓋 (不含暫代)
                 excel = DEFAULT_BUILDING_LOADS.get(TRAFO_LOAD[t], {}).get("p_kw")
                 rows.append({
                     "vcb": vcb, "vcb_name": v["name"], "transformer": t, "capacity_kva": tr["capacity"],
@@ -278,7 +303,7 @@ def meter_table() -> list[dict]:
                     "mean_kw": round(float(s.mean()), 1),
                     "p95_kw": round(float(s.quantile(0.95)), 1),
                     "max_kw": round(float(s.max()), 1),
-                    "coverage_pct": round(len(s) / len(tf) * 100, 1),
+                    "coverage_pct": round(float(live.mean()) * 100, 1),
                 })
     return rows
 
@@ -290,4 +315,5 @@ def meter_label_of(trafo: str) -> str | None:
         return None
     labels = meter_labels()
     names = " + ".join(labels.get(m, m) for m in spec["meters"])
-    return {"direct": names, "split": f"{names}(依比例拆分)", "scaled": f"{names}(含 E01 殘差分攤)"}[spec["method"]]
+    return {"direct": names, "split": f"{names}(依比例拆分)", "scaled": f"{names}(含 E01 殘差分攤)",
+            "fallback": f"{names}(缺值時段以 H104−H103 暫代)"}[spec["method"]]

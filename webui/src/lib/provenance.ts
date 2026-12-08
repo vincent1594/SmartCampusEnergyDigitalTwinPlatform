@@ -44,7 +44,7 @@ export const PROVENANCE: ProvenanceItem[] = [
   { feature: "規劃新增建物模擬", tier: "assumption", source: "接法 A:自受電匯流排新拉獨立饋線;電纜線徑預設 60mm²", note: "疊入 pandapower 重跑潮流 + 額定護欄(過載/低壓);連接方式與線徑為規劃假設,可再細化", page: "規劃模擬" },
 
   { feature: "南電錶區域(潮流) · 各變壓器負載", tier: "measured", source: "EMS 電錶逐時實測 2022/08–2023/09(14 個月、17 支電錶)", note: "單線圖⇄電錶對應見本頁「南電錶 電錶對應」;六舍 4 台共用一支總表依比例拆、E 棟 E01 殘差比例分攤;基準 = 全期系統尖峰(清洗+抖動平滑)", page: "校園總覽(南)" },
-  { feature: "南電錶日負載曲線 / 各棟年用電量(EUI)", tier: "measured", source: "EMS 電錶逐時實測(各棟獨立電錶,最近 12 個完整月)", note: "EUI 不經負載占比近似;H2 棟以 MP3 盤(H104)計", page: "校園總覽(南) · 用電強度" },
+  { feature: "南電錶日負載曲線 / 各棟年用電量(EUI)", tier: "measured", source: "EMS 電錶逐時實測(各棟獨立電錶,最近 12 個完整月)", note: "EUI 不經負載占比近似;H2 棟以 H201(H2棟1F)計 — MP3 盤電錶 H104 讀值含 MP1,不可用", page: "校園總覽(南) · 用電強度" },
 
   // 🔴 示範·未接
   { feature: "告警紀錄", tier: "placeholder", source: "示範情境(連動真實負載觸發)", note: "用以演示告警邏輯;尚未接即時告警源 / 歷史告警庫", page: "告警紀錄" },
@@ -104,7 +104,8 @@ export const VERIFY: VerifyItem[] = [
   { item: "南電錶逐時負載 / 校正 → 已接 EMS 電錶實測(單線圖⇄電錶對應已建)", done: true, owner: "營繕組", impact: "南區負載率/電壓改為實測基準" },
   { item: "南電錶:六舍 4 台變壓器各自負載(目前 1 支總表依 Excel 比例拆)", done: false, owner: "營繕組", impact: "六舍各台負載率才精確" },
   { item: "南電錶:E 棟 E01 與分表差約 14 kW 的未設分表迴路屬哪台變壓器", done: false, owner: "營繕組 / 單線圖", impact: "目前依比例分攤到 5 台" },
-  { item: "南電錶:H2 棟 EUI 偏高(187)— MP3 盤是否還供 H2 以外負載", done: false, owner: "營繕組", impact: "確認 H2 棟用電量與 EUI" },
+  { item: "南電錶:H2 棟 EUI 偏高(187)→ 已查明:MP3/MP1 接不同變壓器,但 EMS 的 H104 讀值 ≈ H103(含 MP1),改用 H201;基準 1,844 → 1,700 kW、H2 EUI 187 → 36", done: true, owner: "營繕組", impact: "消除 MP1 重複計入" },
+  { item: "南電錶:EMS 點位 PM_H104(MP3 盤)CT/設定檢查 — 讀值為何 ≈ MP1", done: false, owner: "營繕組 / EMS 廠商", impact: "修好後 TR_H2 可改回 MP3 盤直接量測;H201 上線前(2022/09/20 前)的 H2 用電目前以 H104−H103 暫代" },
 ];
 
 export interface RoadmapItem { title: string; status: "done" | "doing" | "planned"; note?: string; }
