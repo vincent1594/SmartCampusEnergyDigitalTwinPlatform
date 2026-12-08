@@ -78,7 +78,7 @@ function useEnv(): EnvData {
 }
 
 export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curveDate, peakHour, selectedHour, onScrubHour, dayDev = false,
-  dayOptions, defaultDate, onPickDate, dayLoading = false, dual }: {
+  dayOptions, defaultDate, onPickDate, dayLoading = false, dual, kpiScope }: {
   dash: DashboardSummary; pf: PowerFlowResult; dark?: boolean;
   daySnapshots?: PowerFlowResult[];            // 歷史尖峰日 24h 實測快照(供拖曳基準點)
   curveDate?: string;                          // 曲線所屬日期(歷史尖峰最高日)
@@ -90,6 +90,7 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
   defaultDate?: string;                        // 平台基準日 (全期尖峰日)
   onPickDate?: (date: string) => void;
   dayLoading?: boolean;                        // 切換日期後 24h 潮流計算中
+  kpiScope?: string;                           // KPI 範圍標示 (全校模式:「全校 北+南」)
   // 全校雙曲線:另一電網同一天曲線疊上 (共用基準點);yOptions = 他網可選日 (Y 軸固定刻度取兩網最大)
   dual?: {
     primary: { label: string; color: string };
@@ -252,6 +253,7 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
           <span style={{ width: 10, height: 10, borderRadius: "50%", background: statusColor, animation: "bgPulse 1.8s ease-in-out infinite", boxShadow: `0 0 8px ${statusColor}` }} />
           <span style={{ color: C.muted, fontSize: 12, letterSpacing: 0.5 }}>系統狀態</span>
           <span style={{ fontSize: 21, fontWeight: 800, textShadow: dark ? `0 0 14px ${statusColor}99` : "none", color: statusColor, lineHeight: 1 }}>{dash.status}</span>
+          {kpiScope && <Tag color={kpiScope.startsWith("全校") ? "blue" : "default"} style={{ margin: 0, fontSize: 10, lineHeight: "16px", padding: "0 5px" }}>{kpiScope}</Tag>}
         </span>
         <span style={{ fontSize: 12, fontWeight: 600, color: statusColor }}>{statusDesc}</span>
       </div>
