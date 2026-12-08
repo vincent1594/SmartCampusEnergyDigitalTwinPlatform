@@ -41,7 +41,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="校園配電數位孿生平台 API",
-    version="1.0.0",
+    version="1.1.0",
     description="Campus Electrical Digital Twin V1 — Pandapower 為底層計算引擎,對外只暴露業務語意欄位。",
     lifespan=lifespan,
 )
