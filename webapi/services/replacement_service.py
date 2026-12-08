@@ -26,7 +26,9 @@ from webapi.schemas import (
 from webapi.services.asset_service import list_transformer_specs
 
 LIFE_YEARS = 25.0          # 變壓器設計壽命參考 (正規化用)
-W_AGE, W_LOAD, W_TEMP, W_EFF = 0.40, 0.25, 0.20, 0.15
+from webapi.assumptions import value as _v   # 權重 / 單價 / 電價集中於 config/assumptions.toml
+W_AGE, W_LOAD, W_TEMP, W_EFF = (_v("replace_weight_age"), _v("replace_weight_load"), _v("replace_weight_temp"),
+                                _v("replace_weight_eff"))
 
 # ---- 投資回收:標準變壓器損耗模型 (佔容量比例) ----
 # 不用 spec.efficiency(其值域 0.62–0.92 對變壓器不合理),改用銘牌級損耗典型值:
@@ -35,9 +37,9 @@ P0_OLD, PK_OLD = 0.0025, 0.014   # 舊機:無載 0.25%、滿載銅損 1.4% of kV
 P0_NEW, PK_NEW = 0.0008, 0.010   # 新高效機(低損/非晶):無載 0.08%、滿載銅損 1.0%
 DEFAULT_LOAD_RATIO = 30.0        # 缺負載率時的保守預設 (%)
 HOURS_PER_YEAR = 8760.0
-UNIT_PRICE_NT_PER_KVA = 600.0    # 換新單價假設 (油式基準)
-DRY_TYPE_FACTOR = 1.4            # 乾式/環氧樹脂較貴
-ENERGY_PRICE_NT_PER_KWH = 3.0    # 損耗電價假設 (全年 24h)
+UNIT_PRICE_NT_PER_KVA = _v("replace_unit_price")        # 換新單價假設 (油式基準)
+DRY_TYPE_FACTOR = _v("replace_dry_type_factor")        # 乾式/環氧樹脂較貴
+ENERGY_PRICE_NT_PER_KWH = _v("replace_energy_price")   # 損耗電價假設 (全年 24h)
 
 
 def _clamp01(x: float) -> float:

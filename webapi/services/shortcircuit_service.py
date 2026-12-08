@@ -20,7 +20,9 @@ from webapi.context import current_network
 
 log = logging.getLogger(__name__)
 
-DEFAULTS = {"s_sc_mva": 250.0, "rx": 0.1, "hv_rating_ka": 25.0, "lv_rating_ka": 50.0}
+from webapi.assumptions import value as _v   # config/assumptions.toml
+DEFAULTS = {"s_sc_mva": _v("sc_tpc_mva"), "rx": _v("sc_rx"), "hv_rating_ka": _v("sc_hv_rating_ka"),
+            "lv_rating_ka": _v("sc_lv_rating_ka")}
 _cache: dict[tuple, dict] = {}
 
 

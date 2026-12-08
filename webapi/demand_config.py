@@ -11,14 +11,16 @@
 """
 from __future__ import annotations
 
+from webapi.assumptions import value as _v   # 數值集中於 config/assumptions.toml
+
 # 契約容量 (kW) —— 北電錶受電站「經常契約」。營繕組依台電合約調整。
-CONTRACT_CAPACITY_KW = 3250.0
+CONTRACT_CAPACITY_KW = _v("contract_capacity_kw")
 
 # 經常契約基本電費單價 (NT$ / kW / 月) —— 高壓用戶,依台電電價表。
-DEMAND_CHARGE_NT_PER_KW = 223.6
+DEMAND_CHARGE_NT_PER_KW = _v("demand_charge_summer")
 
 # 需量利用率達此比例即提醒「接近契約容量」(尚未超約)。
-DEMAND_WARN_RATIO = 0.90
+DEMAND_WARN_RATIO = _v("demand_warn_ratio")
 
 
 def estimate_overshoot_penalty(
@@ -59,8 +61,10 @@ OFF = "離峰"
 
 # 預設費率 (NT$);流動電費 = NT$/kWh,基本電費 = NT$/kW/月。皆為預設值,待校正。
 DEFAULT_TARIFF = {
-    "summer": {PEAK: 5.01, MID: 3.12, OFF: 1.85, "basic": 223.6},   # 夏月
-    "nonsummer": {MID: 2.95, OFF: 1.78, "basic": 166.9},            # 非夏月 (無尖峰)
+    "summer": {PEAK: _v("tariff_summer_peak"), MID: _v("tariff_summer_mid"), OFF: _v("tariff_summer_off"),
+               "basic": _v("demand_charge_summer")},                                   # 夏月
+    "nonsummer": {MID: _v("tariff_nonsummer_mid"), OFF: _v("tariff_nonsummer_off"),
+                  "basic": _v("demand_charge_nonsummer")},                             # 非夏月 (無尖峰)
 }
 
 WINDOW_NOTE = (

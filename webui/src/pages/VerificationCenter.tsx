@@ -8,6 +8,7 @@ import {
 } from "../lib/provenance";
 import SouthMeterMapping from "../components/SouthMeterMapping";
 import NorthMeterMapping from "../components/NorthMeterMapping";
+import { ASSUMPTIONS, STATUS_META } from "../lib/assumptions";
 
 const TIER_ORDER: Tier[] = ["measured", "model", "assumption", "placeholder"];
 const ROADMAP_COL = [
@@ -83,6 +84,29 @@ export default function VerificationCenter() {
 
       {/* 細節:預設收合 */}
       <Collapse size="small" style={{ marginTop: 10, background: "#fff" }} items={[
+        {
+          key: "params",
+          label: <span>參數與假設值 <span style={{ color: "#999", fontSize: 12 }}>· {ASSUMPTIONS.length} 項,其中假設·待校正 {ASSUMPTIONS.filter((a) => a.status === "assumption").length} 項(來源:config/assumptions.toml,前後端共用)</span></span>,
+          children: (
+            <>
+              {[...new Set(ASSUMPTIONS.map((a) => a.group))].map((g) => (
+                <div key={g} style={{ marginBottom: 8 }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: "#555", margin: "2px 0" }}>{g}</div>
+                  {ASSUMPTIONS.filter((a) => a.group === g).map((a) => (
+                    <Tooltip key={a.key} placement="left" title={<div style={{ fontSize: 12 }}><div>頁面:{a.page}</div>{a.note && <div style={{ opacity: 0.85, marginTop: 4 }}>{a.note}</div>}<div style={{ opacity: 0.6, marginTop: 4 }}>key:{a.key}</div></div>}>
+                      <div style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr 92px 1.6fr", gap: 8, alignItems: "baseline", fontSize: 12.5, padding: "3px 0", borderBottom: "1px solid #f5f5f5", cursor: "help" }}>
+                        <span style={{ color: "#333" }}>{a.label}</span>
+                        <span style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}><b>{a.value.toLocaleString()}</b> <span style={{ color: "#999", fontSize: 11 }}>{a.unit}</span></span>
+                        <span><Tag color={STATUS_META[a.status].color} style={{ margin: 0, fontSize: 11 }}>{STATUS_META[a.status].label}</Tag></span>
+                        <span style={{ color: "#888", fontSize: 12 }}>{a.source}</span>
+                      </div>
+                    </Tooltip>
+                  ))}
+                </div>
+              ))}
+            </>
+          ),
+        },
         {
           key: "recon",
           label: <span>模型 ⇄ Excel 規格核對 <span style={{ color: "#999", fontSize: 12 }}>· {MODEL_RECON.rows.filter((r) => r.gap).length} 項有差異(北電 N 棟少 1 台)</span></span>,

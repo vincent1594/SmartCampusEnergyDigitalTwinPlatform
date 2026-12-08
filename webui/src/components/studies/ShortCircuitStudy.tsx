@@ -3,8 +3,11 @@ import { Alert, Button, InputNumber, Segmented, Tag, Tooltip } from "antd";
 import { useState } from "react";
 import type { ShortCircuitParams, ShortCircuitReport, ShortCircuitRow } from "../../api/types";
 import { downloadCSV, stamp } from "../../lib/csv";
+import { assume } from "../../lib/assumptions";
 
-export const SC_DEFAULTS: ShortCircuitParams = { s_sc_mva: 250, rx: 0.1, hv_rating_ka: 25, lv_rating_ka: 50 };
+export const SC_DEFAULTS: ShortCircuitParams = {   // config/assumptions.toml
+  s_sc_mva: assume("sc_tpc_mva"), rx: assume("sc_rx"), hv_rating_ka: assume("sc_hv_rating_ka"), lv_rating_ka: assume("sc_lv_rating_ka"),
+};
 const ST = { fail: { label: "不足", color: "red" }, warn: { label: "注意", color: "orange" }, ok: { label: "合格", color: "green" } } as const;
 
 const Field = ({ label, tip, children }: { label: string; tip: string; children: React.ReactNode }) => (

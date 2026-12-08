@@ -1,6 +1,7 @@
 // 用電強度 EUI:各棟 + 全校 kWh/m²·年,供節能績效/能源局申報。
 // 後端 /api/eui:全校年用電量(XGBoost 整年預測)× 各棟負載占比 ÷ 樓地板面積。
 import { Button, Card, InputNumber, Spin, Statistic, Tag, message } from "antd";
+import { assume } from "../lib/assumptions";
 import { useEffect, useMemo, useState } from "react";
 import ReactECharts from "echarts-for-react";
 import { api } from "../api/client";
@@ -13,7 +14,7 @@ const euiColor = (eui: number, campus: number, benchmark: number) =>
 export default function EnergyIntensity() {
   const [data, setData] = useState<EUIReport>();
   const [loading, setLoading] = useState(true);
-  const [benchmark, setBenchmark] = useState<number>(120);   // 可編輯參考基準;載入時帶後端預設
+  const [benchmark, setBenchmark] = useState<number>(assume("eui_benchmark"));   // 可編輯參考基準;載入時帶後端預設
 
   useEffect(() => {
     api.eui().then((d) => { setData(d); setBenchmark(d.benchmark); })

@@ -23,7 +23,6 @@ export const PROVENANCE: ProvenanceItem[] = [
   { feature: "逐時負載(11 饋線)", tier: "measured", source: "校內 EMS 北電錶實測 2023/03–06(各饋線)、9–10(僅總量)", note: "決策樹分析、契約尖峰錨點、預測訓練皆源此;各饋線約 4 個月,缺 7–8 月暑假與整年", page: "決策樹分析" },
   { feature: "變壓器銘牌規格", tier: "measured", source: "各站變壓器規格容量表 (Excel)", note: "設備查詢「規格明細」忠實呈現,不對應潮流模型", page: "設備查詢" },
   { feature: "樓地板面積", tier: "measured", source: "112 年校舍統計表", note: "建築查詢 / EUI 分母", page: "設備查詢 · 用電強度" },
-  { feature: "契約容量 3,250 kW", tier: "measured", source: "營繕組確認", note: "北電錶經常契約;影響全部需量/罰款計算", page: "能源管理" },
   { feature: "微電網設備(C/D、Z 棟太陽能/儲能/發電機)", tier: "measured", source: "技師用印竣工圖 ESS-2.1(大同智能,竣工 2025-10-31)", note: "C/D:PV 98.01kWp、儲能 200kW/430kWh;Z:PV 29.4kWp、儲能 25kW/105kWh、LPG 14kW。D 棟 PV 由原 112.86 改竣工值", page: "校園總覽" },
   { feature: "2023 年用電 = 全部向台電購電(無自發電)", tier: "measured", source: "EMS 實測判讀:假日中午 vs 半夜", note: "有太陽能的饋線假日中午皆不低於半夜(P 棟 VCB4 中午/半夜 1.16、全期最低 19.6 kW;95 kWp 若自發自用應壓到近 0)→ 2023 年太陽能未影響校內電錶;儲能 2025-10-31 才竣工。日負載曲線無需拆分自發電", page: "校園總覽" },
   { feature: "電網拓樸(線徑/容量/VCB 接線)", tier: "measured", source: "校內單線圖 / 設備清冊", note: "pandapower 建模基礎(饋線長度除外,見下方)", page: "校園總覽 · 設備查詢" },
@@ -38,17 +37,12 @@ export const PROVENANCE: ProvenanceItem[] = [
   { feature: "規劃模擬(北/南分別連動)", tier: "model", source: "pandapower what-if,每個電網各保留一份結果", note: "全校總覽:有模擬的電網用模擬值、其餘用同一時刻實測,再合計;模擬為單一時間點,曲線以 ◆ 標示", page: "規劃模擬 · 校園總覽" },
 
   // 🟡 假設·待校正
-  { feature: "台電三段式時間電價費率", tier: "assumption", source: "預設範例值", note: "請依台電最新電價表 / 自家合約校正", page: "能源管理 · 時間電價" },
-  { feature: "基本電費單價 223.6 / 166.9", tier: "assumption", source: "台電高壓參考值", note: "前端可編輯", page: "能源管理" },
-  { feature: "契約最佳化全年外推", tier: "assumption", source: "規劃假設(高需量月數=4、離峰×0.70)", note: "尖峰錨點為實測,僅季節外推屬假設;可調", page: "能源管理 · 契約最佳化" },
-  { feature: "EUI 參考基準 120", tier: "assumption", source: "全國大專參考區間", note: "建議填學校歷史值;前端可編輯", page: "用電強度" },
-  { feature: "汰換風險權重", tier: "assumption", source: "工程判斷(屆齡.40/負載.25/溫度.20/效率.15)", note: "相對排序,非絕對壽命", page: "設備查詢 · 汰換優先序" },
+  { feature: "平台參數(電價 / 契約外推 / EUI 基準 / 汰換權重與單價 / 短路假設)", tier: "assumption", source: "config/assumptions.toml(前後端共用一份)", note: "逐項數值、狀態(已確認 / 假設 / 平台設定)與出處見本頁下方「參數與假設值」;契約容量 3,250 kW、電力排碳係數為已確認", page: "能源管理 · 用電強度 · 設備查詢 · 規劃模擬" },
   { feature: "饋線長度 / R / X", tier: "assumption", source: "長度推估(×1.2 經驗係數)、R/X = 線徑單位阻抗 × 長度", note: "實際佈線長度未量測;影響潮流壓降/損耗精度,設備查詢已標「估」", page: "設備查詢 · 饋線" },
   { feature: "微電網運轉狀態(儲能待機、發電機備用)", tier: "assumption", source: "基準情境假設", note: "尚未接 EMS 即時 SOC/充放電;太陽能出力 = kWp × 日照係數;2023 實測未受太陽能影響(假日中午不低於半夜)、儲能 2025-10-31 竣工 → 實測基準係數 0;規劃模擬目前亦不計(待確認後改依日射量)", page: "校園總覽" },
   { feature: "各棟年用電量(北電錶)", tier: "assumption", source: "現況負載占比 × 全校年預測", note: "近似分配,非各棟獨立電錶", page: "用電強度" },
   { feature: "汰換投資回收(成本/年省/回收年限)", tier: "assumption", source: "標準變壓器損耗模型 + 換新單價假設", note: "節能用銘牌典型損耗(非 spec.efficiency,其值域不合理);單價/電價前端可編輯", page: "設備查詢 · 汰換投資回收" },
   { feature: "虛功 / 功因(負載點)", tier: "assumption", source: "Excel 各台運轉功因推算 Q = P·tan(arccos pf)", note: "EMS 只有 kW,虛功非實測;部分棟為自然功因(如 R 棟 0.59)+ 現場電容。字卡「台電購入虛功」與系統總功因為進線端補償後值;待電費單功因 / 無效電力校正", page: "校園總覽 · 規劃模擬" },
-  { feature: "短路分析參數", tier: "assumption", source: "IEC 60909 計算為模型;輸入為教科書假設值", note: "台電 11.4kV 短路容量 250 MVA、R/X 0.1、高壓 VCB 25 kA、低壓主斷路器 50 kA 皆為預設假設(前端可調);台電短路容量未公開,需向台電 / 營繕組索取", page: "規劃模擬 · 短路分析" },
   { feature: "分散式電源 what-if(太陽能 / 儲能)", tier: "assumption", source: "使用者輸入帶正負號 kW,接在變壓器二次側", note: "單一時刻只看功率(正 = 發電/放電、負 = 充電);不計日照、儲能電量 kWh,待 24 小時潮流", page: "規劃模擬 · 潮流分析" },
   { feature: "規劃新增建物模擬", tier: "assumption", source: "接法 A:自受電匯流排新拉獨立饋線;電纜線徑預設 60mm²", note: "疊入 pandapower 重跑潮流 + 額定護欄(過載/低壓);連接方式與線徑為規劃假設,可再細化", page: "規劃模擬" },
 
