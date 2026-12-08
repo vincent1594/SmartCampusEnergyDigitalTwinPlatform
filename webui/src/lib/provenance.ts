@@ -38,7 +38,7 @@ export const PROVENANCE: ProvenanceItem[] = [
   { feature: "EUI 參考基準 120", tier: "assumption", source: "全國大專參考區間", note: "建議填學校歷史值;前端可編輯", page: "用電強度" },
   { feature: "汰換風險權重", tier: "assumption", source: "工程判斷(屆齡.40/負載.25/溫度.20/效率.15)", note: "相對排序,非絕對壽命", page: "設備查詢 · 汰換優先序" },
   { feature: "饋線長度 / R / X", tier: "assumption", source: "長度推估(×1.2 經驗係數)、R/X = 線徑單位阻抗 × 長度", note: "實際佈線長度未量測;影響潮流壓降/損耗精度,設備查詢已標「估」", page: "設備查詢 · 饋線" },
-  { feature: "微電網運轉狀態(儲能待機、發電機備用)", tier: "assumption", source: "基準情境假設", note: "尚未接 EMS 即時 SOC/充放電;太陽能出力 = kWp × 日照係數(基準為實測淨值,係數 0)", page: "校園總覽" },
+  { feature: "微電網運轉狀態(儲能待機、發電機備用)", tier: "assumption", source: "基準情境假設", note: "尚未接 EMS 即時 SOC/充放電;太陽能出力 = kWp × 日照係數;2023 實測未受太陽能影響(假日中午不低於半夜)、儲能 2025-10-31 竣工 → 實測基準係數 0,僅規劃模擬套用", page: "校園總覽" },
   { feature: "各棟年用電量(北電錶)", tier: "assumption", source: "現況負載占比 × 全校年預測", note: "近似分配,非各棟獨立電錶", page: "用電強度" },
   { feature: "汰換投資回收(成本/年省/回收年限)", tier: "assumption", source: "標準變壓器損耗模型 + 換新單價假設", note: "節能用銘牌典型損耗(非 spec.efficiency,其值域不合理);單價/電價前端可編輯", page: "設備查詢 · 汰換投資回收" },
   { feature: "規劃新增建物模擬", tier: "assumption", source: "接法 A:自受電匯流排新拉獨立饋線;電纜線徑預設 60mm²", note: "疊入 pandapower 重跑潮流 + 額定護欄(過載/低壓);連接方式與線徑為規劃假設,可再細化", page: "規劃模擬" },

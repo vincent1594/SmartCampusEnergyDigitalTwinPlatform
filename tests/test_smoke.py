@@ -187,3 +187,13 @@ def test_campus_day_curve(client):
     assert d["default"] in days and not days[d["default"]]["adjusted"]
     assert d["default"] == "2023-05-30" and days[d["default"]]["peak_hour"] == 14
     assert len(days) == 122
+
+
+def test_north_pv_reduces_grid_purchase():
+    """2023 EMS 未扣 PV:套用 PV 後饋線向台電購電應減少約 Σ PV 出力 (而非只在棟間挪移)。"""
+    from networks.north.data.ems_loads import compute_ems_loads
+    from networks.north.data.pv import pv_output_by_load
+    ts = "2023-06-08 14:00"
+    a, b = sum(compute_ems_loads(ts, 0.0).values()), sum(compute_ems_loads(ts, 0.8).values())
+    pv = sum(pv_output_by_load(0.8).values())
+    assert pv > 300 and abs((a - b) - pv) < 1e-6

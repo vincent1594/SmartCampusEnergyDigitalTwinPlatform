@@ -157,8 +157,9 @@ def _calib_weights():
 def _distribute(feeder_kw, pv_by_load=None, calib_weights=None):
     """將各饋線淨值 {VCBx: kw} 分到負載點 → {load_name: 淨台電 kw}。
     權重: calib_weights 有提供者用實測校正權重,否則用變壓器容量。
-    pv_by_load 提供時:還原 gross = 饋線淨值 + Σ該饋線PV出力,按權重拆 gross,
-    再扣各棟 PV → 各棟淨台電(PV 建築變小)。EMS 為淨值故須如此還原。"""
+    pv_by_load 提供時:按權重拆饋線用電 (gross),再扣各棟 PV → 各棟淨台電 (PV 建築變小、饋線總量減少)。
+    若 EMS 為已扣 PV 的淨值 (pv.EMS_NET_OF_PV),先加回 PV 還原 gross;2023 資料實證未扣,故直接拆。"""
+    from .pv import EMS_NET_OF_PV
     pv_by_load = pv_by_load or {}
     calib_weights = calib_weights or {}
     out = {}
@@ -177,7 +178,7 @@ def _distribute(feeder_kw, pv_by_load=None, calib_weights=None):
                     loads.append((ln, w))
         totw = sum(w for _, w in loads)
         pv_feeder = sum(pv_by_load.get(ln, 0.0) for ln, _ in loads)
-        feeder_gross = feeder_kw.get(vcb, 0.0) + pv_feeder      # 還原 gross
+        feeder_gross = feeder_kw.get(vcb, 0.0) + (pv_feeder if EMS_NET_OF_PV else 0.0)
         for ln, w in loads:
             gross_i = feeder_gross * w / totw if totw else 0.0
             out[ln] = gross_i - pv_by_load.get(ln, 0.0)         # 淨台電 = gross − PV
