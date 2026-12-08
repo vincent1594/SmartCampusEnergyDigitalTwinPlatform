@@ -276,6 +276,7 @@ export interface TopologyGraph {
 }
 
 export interface ScenarioRequest {
+  ders?: { kind: "pv" | "ess"; transformer_id: string; p_kw: number }[];   // 新增太陽能 / 儲能 (ess:正放電、負充電)
   building_loads?: { building_id: string; load_kw: number }[];
   total_load_kw?: number;
   transformer_capacities?: Record<string, number>;

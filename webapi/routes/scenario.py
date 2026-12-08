@@ -17,6 +17,8 @@ def run_scenario(req: ScenarioRequest) -> ScenarioComparison:
     except PowerFlowError as exc:
         # 潮流不收斂等 -> 回友善訊息,而非 500
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ValueError as exc:   # 找不到變壓器 / 出力不合理
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 # 規劃模擬「加入模擬」:把使用者在地圖擺的規劃建物疊入模型跑潮流 + 額定護欄

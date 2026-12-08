@@ -241,7 +241,13 @@ def _check_convergence(net) -> Dict:
     nominal_load_kw = net.load["p_mw"].sum() * 1000 if len(net.load) > 0 else 0
     ext_p_kw = net.res_ext_grid["p_mw"].sum() * 1000 if len(net.ext_grid) > 0 else 0
     loss_kw = (net.res_line["pl_mw"].sum() + net.res_trafo["pl_mw"].sum()) * 1000
-    served_kw = ext_p_kw - loss_kw
+    # 分散式電源 (太陽能/發電機 sgen 發電為正;儲能 storage 依 pandapower 慣例充電為正) 也是供電來源
+    der_kw = 0.0
+    if len(net.sgen) > 0 and len(net.res_sgen) > 0:
+        der_kw += float(net.res_sgen["p_mw"].fillna(0).sum()) * 1000
+    if len(net.storage) > 0 and len(net.res_storage) > 0:
+        der_kw -= float(net.res_storage["p_mw"].fillna(0).sum()) * 1000
+    served_kw = ext_p_kw + der_kw - loss_kw
     unserved_kw = nominal_load_kw - served_kw
     if unserved_kw > 1.0:  # 容許 1kW 數值誤差
         check["unserved_load_kw"] = round(unserved_kw, 1)

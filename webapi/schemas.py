@@ -6,9 +6,9 @@
 """
 from __future__ import annotations
 
-from typing import Optional
+from typing import Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 # ---------- 潮流結果 ----------
@@ -416,8 +416,17 @@ class BuildingLoadOverride(BaseModel):
     load_kw: float
 
 
+class DerAddition(BaseModel):
+    """what-if 新增分散式電源,接在指定變壓器二次側 (低壓) 母線。
+    pv:發電 kW (≥0);ess:正 = 放電、負 = 充電。單一時刻功率,不檢查儲能電量 (kWh)。"""
+    kind: Literal["pv", "ess"]
+    transformer_id: str
+    p_kw: float = Field(ge=-5000, le=5000)
+
+
 class ScenarioRequest(BaseModel):
     """所有欄位皆可選,未填者沿用 base。"""
+    ders: Optional[list[DerAddition]] = None                   # 新增太陽能 / 儲能
     building_loads: Optional[list[BuildingLoadOverride]] = None
     total_load_kw: Optional[float] = None          # 設定總負載,依 base 比例分配到各棟
     transformer_capacities: Optional[dict[str, float]] = None  # {transformer_id: kVA}

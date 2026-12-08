@@ -1,5 +1,5 @@
 // 規劃模擬:左側選分析功能 (潮流 what-if / 新增建物 / 短路 / N-1) → 設參數執行 → 中間地圖疊加結果、右側顯示結果。
-import { Button, Card, Divider, Empty, Input, InputNumber, Select, Slider, Spin, Tag, Tooltip, message } from "antd";
+import { Button, Card, Divider, Empty, Segmented, Input, InputNumber, Select, Slider, Spin, Tag, Tooltip, message } from "antd";
 import { useEffect, useMemo, useState } from "react";
 import { api, getNetwork, setNetwork } from "../api/client";
 import type { BuildingSummary, DashboardSummary, FeederDetail, N1Report, PlanSimulateResult, PowerFlowResult, ScenarioComparison, ScenarioRequest, ShortCircuitParams, ShortCircuitReport, TransformerDetail } from "../api/types";
@@ -69,6 +69,15 @@ export default function Scenario() {
   const [fd, setFd] = useState<string>();
   const [fdM, setFdM] = useState<number | null>(null);
 
+  // 分散式電源 (what-if 新增太陽能 / 儲能,接在變壓器二次側)
+  type DerKind = "pv" | "dis" | "chg";
+  const [ders, setDers] = useState<{ id: number; kind: DerKind; trafo: string; kw: number }[]>([]);
+  const [derKind, setDerKind] = useState<DerKind>("pv");
+  const [derTrafo, setDerTrafo] = useState<string>();
+  const [derKw, setDerKw] = useState<number | null>(100);
+  const [pfTab, setPfTab] = useState<"load" | "trafo" | "feeder" | "der">("load");
+  const [baseTs, setBaseTs] = useState<string>();
+
   const [cmp, setCmp] = useState<ScenarioComparison | null>(null);
   const [running, setRunning] = useState(false);
 
@@ -135,6 +144,8 @@ export default function Scenario() {
     setZone(undefined); setZoneKw(null); setTr(undefined); setTrKva(null); setFd(undefined); setFdM(null);
     setSelPlan(null); setPlacing(false); setPlanCmp(null);
     setScRes(null); setScSel(null); setN1Res(null); setN1Sel(null);
+    setDers([]); setDerTrafo(undefined); setBaseTs(undefined);
+    api.metersOf(currentNet).then((r) => setBaseTs(r.base_timestamp)).catch(() => undefined);
     Promise.all([api.dashboard(), api.powerflow(), api.buildings(), api.transformers(), api.feeders()])
       .then(([d, p, b, t, f]) => { setBase(d); setBasePf(p); setBuildings(b); setTrafos(t); setFeeders(f); setTotal(d.total_load_kw); })
       .catch((e) => message.error(String(e.message ?? e)));
@@ -170,10 +181,11 @@ export default function Scenario() {
     }
     if (tr && trKva != null) req.transformer_capacities = { [tr]: trKva };
     if (fd && fdM != null) req.feeder_lengths = { [fd]: fdM };
+    if (ders.length) req.ders = ders.map((d) => ({ kind: d.kind === "pv" ? "pv" : "ess", transformer_id: d.trafo, p_kw: d.kind === "chg" ? -d.kw : d.kw }));
     setRunning(true);
     api.runScenario(req).then((c) => { setCmp(c); setScenario(c.scenario, "whatif", currentNet, "情境模擬"); }).catch((e) => message.error(String(e.message ?? e))).finally(() => setRunning(false));
   };
-  const reset = () => { setTotal(base?.total_load_kw ?? 0); setZone(undefined); setZoneKw(null); setTr(undefined); setTrKva(null); setFd(undefined); setFdM(null); setCmp(null); setScenario(null); };
+  const reset = () => { setTotal(base?.total_load_kw ?? 0); setZone(undefined); setZoneKw(null); setTr(undefined); setTrKva(null); setFd(undefined); setFdM(null); setDers([]); setCmp(null); setScenario(null); };
 
   const shown = cmp ? cmp.scenario : basePf;
   const mapResult = mode === "plan" && planCmp ? planCmp.scenario : mode === "scenario" ? shown : basePf;   // 加入模擬後,既有建物依新潮流重新上色
@@ -227,21 +239,24 @@ export default function Scenario() {
     <div className="cmd-stagger" style={{ height: "100%", display: "grid", gridTemplateColumns: "300px 1fr 320px", gridTemplateRows: "minmax(0, 1fr)", gap: 10 }}>
       {/* 左:情境設定 */}
       <Card size="small" title={<span className="cmd-accentbar">分析功能</span>} style={{ height: "100%", display: "flex", flexDirection: "column" }} styles={{ body: { flex: 1, minHeight: 0, overflow: "auto" } }}>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4, marginBottom: 4 }}>
-          {STUDIES.map((x) => {
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
+          {STUDIES.filter((x) => !x.soon).map((x) => {
             const on = x.key === mode;
-            const btn = (
-              <div key={x.key} onClick={() => !x.soon && setMode(x.key as StudyMode)}
-                style={{ padding: "5px 6px", borderRadius: 6, cursor: x.soon ? "not-allowed" : "pointer", opacity: x.soon ? 0.45 : 1,
-                  border: `1px solid ${on ? "#1677ff" : "#e8e8e8"}`, background: on ? "#e6f4ff" : "#fff" }}>
-                <div style={{ fontSize: 12.5, fontWeight: 700, color: on ? "#1677ff" : "#333" }}>{x.icon} {x.label}</div>
-                <div style={{ fontSize: 10.5, color: "#999", lineHeight: 1.3 }}>{x.soon ? "規劃中" : x.desc}</div>
-              </div>
+            return (
+              <Tooltip key={x.key} title={x.desc} mouseEnterDelay={0.5}>
+                <div onClick={() => setMode(x.key as StudyMode)}
+                  style={{ padding: "4px 6px", borderRadius: 6, cursor: "pointer", fontSize: 12.5, fontWeight: 700, whiteSpace: "nowrap",
+                    border: `1px solid ${on ? "#1677ff" : "#e8e8e8"}`, background: on ? "#e6f4ff" : "#fff", color: on ? "#1677ff" : "#333" }}>
+                  {x.icon} {x.label}
+                </div>
+              </Tooltip>
             );
-            return x.soon ? <Tooltip key={x.key} title={x.desc}>{btn}</Tooltip> : btn;
           })}
         </div>
-        <Divider style={{ margin: "8px 0" }} orientation="left" plain>{study.icon} {study.label}</Divider>
+        <Tooltip title={STUDIES.filter((x) => x.soon).map((x) => `${x.label}:${x.desc}`).join("\n")}>
+          <div style={{ fontSize: 11, color: "#aaa", margin: "4px 2px 0" }}>規劃中:{STUDIES.filter((x) => x.soon).map((x) => x.label).join("、")}</div>
+        </Tooltip>
+        <Divider style={{ margin: "6px 0" }} orientation="left" plain>{study.icon} {study.label}</Divider>
 
         {mode === "sc" && <ShortCircuitParamsPanel value={scParams} onChange={setScParams} onRun={runSc} running={running} />}
         {mode === "n1" && <N1ParamsPanel onRun={runN1} running={running} />}
@@ -281,40 +296,78 @@ export default function Scenario() {
           </>
         )}
 
-        {mode === "scenario" && (
-        <>
-        <div style={{ color: "#999", fontSize: 11.5, lineHeight: 1.5, marginBottom: 6 }}>
-          以平台基準(實測尖峰)為起點,調整負載、變壓器容量或饋線長度後重算潮流。
-        </div>
-        <div style={{ color: "#888", fontSize: 12, marginBottom: 2 }}>總負載</div>
-        <InputNumber size="small" style={{ width: "100%" }} addonAfter="kW" value={Math.round(total)} onChange={(v) => setTotal(v ?? 0)} />
-        <Slider min={base.total_load_kw ? 500 / base.total_load_kw : 0.1} max={3} step={0.05} value={base.total_load_kw ? total / base.total_load_kw : 1} style={{ margin: "2px 4px 20px" }}
-          onChange={(f) => setTotal(Math.round(base.total_load_kw * f))} marks={{ 1: "現況", 2: "×2", 3: "×3" }} tooltip={{ formatter: (f) => `×${f?.toFixed(2)}` }} />
-
-        <Divider style={{ margin: "6px 0" }} orientation="left" plain>單區負載</Divider>
-        <Select size="small" style={{ width: "100%", marginBottom: 4 }} placeholder="選區域(棟)" allowClear showSearch optionFilterProp="label"
-          value={zone} onChange={(v) => { setZone(v); setZoneKw(v ? (zones.get(v)?.total ?? null) : null); }}
-          options={[...zones.values()].map((z) => ({ value: z.letter, label: `${z.name}（${z.letter}棟,${z.loads.length}台）` }))} />
-        <InputNumber size="small" style={{ width: "100%" }} addonAfter="kW" min={0} value={zoneKw} onChange={setZoneKw} disabled={!zone} placeholder="區域總負載 kW" />
-
-        <Divider style={{ margin: "6px 0" }} orientation="left" plain>變壓器容量</Divider>
-        <Select size="small" style={{ width: "100%", marginBottom: 4 }} placeholder="選變壓器" allowClear showSearch optionFilterProp="label"
-          value={tr} onChange={(v) => { setTr(v); setTrKva(trafos.find((t) => t.id === v)?.capacity_kva ?? null); }}
-          options={trafos.map((t) => ({ value: t.id, label: `${t.name}（${t.capacity_kva}kVA）` }))} />
-        <InputNumber size="small" style={{ width: "100%" }} addonAfter="kVA" min={0} value={trKva} onChange={setTrKva} disabled={!tr} placeholder="容量 kVA" />
-
-        <Divider style={{ margin: "6px 0" }} orientation="left" plain>饋線長度</Divider>
-        <Select size="small" style={{ width: "100%", marginBottom: 4 }} placeholder="選饋線" allowClear showSearch optionFilterProp="label"
-          value={fd} onChange={(v) => { setFd(v); setFdM(feeders.find((f) => f.id === v)?.length_m ?? null); }}
-          options={feeders.map((f) => ({ value: f.id, label: `${f.name}（${f.length_m.toFixed(0)}m）` }))} />
-        <InputNumber size="small" style={{ width: "100%" }} addonAfter="m" min={0} value={fdM} onChange={setFdM} disabled={!fd} placeholder="長度 m" />
-
-        <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-          <Button type="primary" block loading={running} onClick={run}>執行模擬</Button>
-          <Button onClick={reset}>重設</Button>
-        </div>
-        </>
-        )}
+        {mode === "scenario" && (() => {
+          const trafoOpts = trafos.map((t) => ({ value: t.id, label: `${t.name}（${t.capacity_kva}kVA）` }));
+          const trName = (id: string) => trafos.find((t) => t.id === id)?.name ?? id;
+          const DK = { pv: { label: "太陽能", color: "gold" }, dis: { label: "儲能放電", color: "green" }, chg: { label: "儲能充電", color: "blue" } } as const;
+          const chips: { key: string; text: string; tab: typeof pfTab; clear: () => void }[] = [];
+          if (Math.round(total) !== Math.round(base.total_load_kw)) chips.push({ key: "tot", text: `總負載 ${Math.round(total)} kW`, tab: "load", clear: () => setTotal(base.total_load_kw) });
+          if (zone && zoneKw != null) chips.push({ key: "zone", text: `${zone}棟 ${Math.round(zoneKw)} kW`, tab: "load", clear: () => { setZone(undefined); setZoneKw(null); } });
+          if (tr && trKva != null) chips.push({ key: "tr", text: `${trName(tr)} ${trKva} kVA`, tab: "trafo", clear: () => { setTr(undefined); setTrKva(null); } });
+          if (fd && fdM != null) chips.push({ key: "fd", text: `${feeders.find((f) => f.id === fd)?.name ?? fd} ${Math.round(fdM)} m`, tab: "feeder", clear: () => { setFd(undefined); setFdM(null); } });
+          for (const d of ders) chips.push({ key: `d${d.id}`, text: `${DK[d.kind].label} ${d.kw} kW @${trName(d.trafo)}`, tab: "der", clear: () => setDers((x) => x.filter((y) => y.id !== d.id)) });
+          const lbl = { color: "#888", fontSize: 12, margin: "6px 0 2px" } as const;
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <div style={{ color: "#999", fontSize: 11.5, lineHeight: 1.5 }}>
+                以平台基準 <b style={{ color: "#555" }}>{baseTs ?? "實測尖峰"}</b> 為起點調整後重算潮流(單一時刻)。
+              </div>
+              <Segmented block size="small" value={pfTab} onChange={(v) => setPfTab(v as typeof pfTab)}
+                options={[{ label: "負載", value: "load" }, { label: "變壓器", value: "trafo" }, { label: "饋線", value: "feeder" }, { label: "電源", value: "der" }]} />
+              <div style={{ minHeight: 150 }}>
+                {pfTab === "load" && (<>
+                  <div style={lbl}>總負載</div>
+                  <InputNumber size="small" style={{ width: "100%" }} addonAfter="kW" value={Math.round(total)} onChange={(v) => setTotal(v ?? 0)} />
+                  <Slider min={base.total_load_kw ? 500 / base.total_load_kw : 0.1} max={3} step={0.05} value={base.total_load_kw ? total / base.total_load_kw : 1} style={{ margin: "2px 4px 16px" }}
+                    onChange={(f) => setTotal(Math.round(base.total_load_kw * f))} marks={{ 1: "現況", 2: "×2", 3: "×3" }} tooltip={{ formatter: (f) => `×${f?.toFixed(2)}` }} />
+                  <div style={lbl}>單區負載</div>
+                  <Select size="small" style={{ width: "100%", marginBottom: 4 }} placeholder="選區域(棟)" allowClear showSearch optionFilterProp="label"
+                    value={zone} onChange={(v) => { setZone(v); setZoneKw(v ? (zones.get(v)?.total ?? null) : null); }}
+                    options={[...zones.values()].map((z) => ({ value: z.letter, label: `${z.name}（${z.letter}棟,${z.loads.length}台）` }))} />
+                  <InputNumber size="small" style={{ width: "100%" }} addonAfter="kW" min={0} value={zoneKw} onChange={setZoneKw} disabled={!zone} placeholder="區域總負載 kW" />
+                </>)}
+                {pfTab === "trafo" && (<>
+                  <div style={lbl}>變壓器容量</div>
+                  <Select size="small" style={{ width: "100%", marginBottom: 4 }} placeholder="選變壓器" allowClear showSearch optionFilterProp="label"
+                    value={tr} onChange={(v) => { setTr(v); setTrKva(trafos.find((t) => t.id === v)?.capacity_kva ?? null); }} options={trafoOpts} />
+                  <InputNumber size="small" style={{ width: "100%" }} addonAfter="kVA" min={0} value={trKva} onChange={setTrKva} disabled={!tr} placeholder="容量 kVA" />
+                </>)}
+                {pfTab === "feeder" && (<>
+                  <div style={lbl}>饋線長度</div>
+                  <Select size="small" style={{ width: "100%", marginBottom: 4 }} placeholder="選饋線" allowClear showSearch optionFilterProp="label"
+                    value={fd} onChange={(v) => { setFd(v); setFdM(feeders.find((f) => f.id === v)?.length_m ?? null); }}
+                    options={feeders.map((f) => ({ value: f.id, label: `${f.name}（${f.length_m.toFixed(0)}m）` }))} />
+                  <InputNumber size="small" style={{ width: "100%" }} addonAfter="m" min={0} value={fdM} onChange={setFdM} disabled={!fd} placeholder="長度 m" />
+                </>)}
+                {pfTab === "der" && (<>
+                  <Segmented block size="small" value={derKind} onChange={(v) => setDerKind(v as DerKind)} style={{ marginTop: 4 }}
+                    options={[{ label: "☀ 太陽能", value: "pv" }, { label: "🔋 放電", value: "dis" }, { label: "🔌 充電", value: "chg" }]} />
+                  <div style={lbl}>位置(變壓器二次側)<span style={{ color: "#bbb" }}> · 或點地圖建物</span></div>
+                  <Select size="small" style={{ width: "100%", marginBottom: 4 }} placeholder="選變壓器" showSearch optionFilterProp="label"
+                    value={derTrafo} onChange={setDerTrafo} options={trafoOpts} />
+                  <div style={{ display: "flex", gap: 6 }}>
+                    <InputNumber size="small" style={{ flex: 1 }} addonAfter="kW" min={1} max={5000} value={derKw} onChange={setDerKw}
+                      placeholder={derKind === "pv" ? "該時刻發電" : derKind === "dis" ? "放電功率" : "充電功率"} />
+                    <Button size="small" disabled={!derTrafo || !derKw}
+                      onClick={() => { setDers((x) => [...x, { id: Date.now(), kind: derKind, trafo: derTrafo!, kw: derKw! }]); }}>加入</Button>
+                  </div>
+                  <div style={{ color: "#aaa", fontSize: 11, lineHeight: 1.5, marginTop: 4 }}>
+                    填基準時刻的實際出力;只算該時刻功率,不檢查儲能電量(kWh)。
+                  </div>
+                </>)}
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 4, minHeight: 22 }}>
+                {chips.length === 0 ? <span style={{ fontSize: 11.5, color: "#bbb" }}>尚未設定任何變更</span> :
+                  chips.map((c) => <Tag key={c.key} closable onClose={(e) => { e.preventDefault(); c.clear(); }} onClick={() => setPfTab(c.tab)}
+                    color={c.tab === "der" ? "gold" : "blue"} style={{ margin: 0, cursor: "pointer", fontSize: 11.5 }}>{c.text}</Tag>)}
+              </div>
+              <div style={{ display: "flex", gap: 8 }}>
+                <Button type="primary" block loading={running} onClick={run}>執行模擬</Button>
+                <Button onClick={reset}>重設</Button>
+              </div>
+            </div>
+          );
+        })()}
       </Card>
 
       {/* 中:地圖(過載標紅) */}
@@ -352,6 +405,10 @@ export default function Scenario() {
             selectedPlanId={selPlan}
             onPlacePlan={mode === "plan" ? placePlan : undefined}
             onSelectPlan={mode === "plan" ? (id) => editPlan(id) : undefined}
+            onSelect={mode === "scenario" && pfTab === "der" ? (L) => {
+              const t = buildings.find((b) => buildingLetter(b.id) === L)?.transformer_name;
+              if (t) setDerTrafo(t);
+            } : undefined}
             onMovePlan={mode === "plan" ? (id, poly) => updatePlan(id, { poly }) : undefined}
             planRatios={mode === "plan" ? planRatios : undefined} />}
         </div>
@@ -455,6 +512,8 @@ export default function Scenario() {
         ) : !cmp ? <Empty description="設定左側參數後按「執行模擬」" style={{ paddingTop: 50 }} /> : (
           <>
             <CompareRow label="總負載" before={cmp.base.total_load_kw} after={cmp.scenario.total_load_kw} unit="kW" />
+            <CompareRow label="台電購電" before={cmp.base.grid_import_kw} after={cmp.scenario.grid_import_kw} unit="kW" />
+            {(cmp.scenario.der_generation_kw ?? 0) > 0 && <CompareRow label="分散式發電" before={cmp.base.der_generation_kw ?? 0} after={cmp.scenario.der_generation_kw ?? 0} unit="kW" worseWhenUp={false} />}
             <CompareRow label="系統損耗" before={cmp.base.system_loss_kw} after={cmp.scenario.system_loss_kw} unit="kW" />
             <CompareRow label="　鐵損(空載)" before={cmp.base.iron_loss_kw} after={cmp.scenario.iron_loss_kw} unit="kW" />
             <CompareRow label="　銅損(負載)" before={cmp.base.copper_loss_kw} after={cmp.scenario.copper_loss_kw} unit="kW" />
@@ -465,6 +524,14 @@ export default function Scenario() {
               <span style={{ color: "#666" }}>狀態</span>
               <span><Tag>{cmp.base.status}</Tag>→<Tag color={cmp.scenario.status === "OK" ? "green" : cmp.scenario.status === "WARNING" ? "orange" : "red"}>{cmp.scenario.status}</Tag></span>
             </div>
+            {cmp.scenario.transformer_loadings.some((t) => (t.power_kw ?? 0) < -0.5) && (
+              <div style={{ background: "#fffbe6", border: "1px solid #ffe58f", borderRadius: 6, padding: "6px 8px", margin: "8px 0", fontSize: 12, lineHeight: 1.6 }}>
+                <b style={{ color: "#d48806" }}>⚠ 逆送</b>(發電大於當地用電,電力經變壓器送回高壓側;併網需符合台電規定)
+                {cmp.scenario.transformer_loadings.filter((t) => (t.power_kw ?? 0) < -0.5).map((t) => (
+                  <div key={t.transformer_id}>{t.transformer_name}:逆送 {Math.abs(t.power_kw ?? 0).toFixed(0)} kW,負載率 {t.load_ratio_percent.toFixed(0)}%</div>
+                ))}
+              </div>
+            )}
             <Divider style={{ margin: "10px 0" }}>過載變壓器（{newOverload.length}）</Divider>
             {newOverload.length === 0 ? <div style={{ color: "#3f8600", fontSize: 13 }}>無變壓器過載</div> :
               newOverload.map((o) => (
