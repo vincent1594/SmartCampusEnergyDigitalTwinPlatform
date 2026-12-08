@@ -1,45 +1,47 @@
-// 全站「目前套用的情境結果」。校園總覽(KPI/地圖/焦點)據此覆蓋顯示;null = 顯示現況(base)。
-// kind 區分:'whatif' = 規劃模擬(改負載/容量…,標「模擬情境」);'time' = 日曲線時段檢視(尖峰日基準,不算模擬)。
-// net = 情境所屬電網(北/南);多電網下「分別連動」:總覽只在「目前電網 === 情境電網」時套用,跨網顯示現況。
+// 全站「目前套用的情境結果」,每個電網各自一格 (分別連動):
+//   whatif[net] = 規劃模擬 (改負載/容量/新增建物/預測…,標「模擬情境」),北/南可同時存在、互不覆蓋;
+//   time[net]   = 日曲線時段檢視 (拖曳基準點,非模擬)。
+// 同一電網兩者並存時以 whatif 優先 (模擬是使用者刻意設定的;拖曳曲線不會洗掉它)。
+// 校園總覽:單網看該網的結果;全校模式各網各用自己的結果再合計 (KPI/地圖著色)。
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { getNetwork } from "../api/client";
 import type { PowerFlowResult } from "../api/types";
 
 export type ScenarioKind = "whatif" | "time" | null;
+export type WhatifSlot = { result: PowerFlowResult; label?: string };
 
 const Ctx = createContext<{
-  scenario: PowerFlowResult | null;
-  scenarioKind: ScenarioKind;
-  scenarioNet: string | null;
-  setScenario: (r: PowerFlowResult | null, kind?: ScenarioKind, net?: string) => void;
-}>({
-  scenario: null,
-  scenarioKind: null,
-  scenarioNet: null,
-  setScenario: () => {},
-});
+  whatif: Record<string, WhatifSlot>;
+  time: Record<string, PowerFlowResult>;
+  setScenario: (r: PowerFlowResult | null, kind?: Exclude<ScenarioKind, null>, net?: string, label?: string) => void;
+  clearTime: () => void;
+}>({ whatif: {}, time: {}, setScenario: () => {}, clearTime: () => {} });
 
 export function ActiveScenarioProvider({ children }: { children: ReactNode }) {
-  const [scenario, setScen] = useState<PowerFlowResult | null>(null);
-  const [scenarioKind, setKind] = useState<ScenarioKind>(null);
-  const [scenarioNet, setNet] = useState<string | null>(null);
-  // 設定情境時記下它所屬電網(預設為目前電網),供總覽「分別連動」判斷。
-  const setScenario = (r: PowerFlowResult | null, kind: ScenarioKind = "whatif", net: string = getNetwork()) => {
-    setScen(r);
-    setKind(r ? kind : null);
-    setNet(r ? net : null);
+  const [whatif, setWhatif] = useState<Record<string, WhatifSlot>>({});
+  const [time, setTime] = useState<Record<string, PowerFlowResult>>({});
+  // r = null → 清除該電網該類情境。net 預設為目前電網。
+  const setScenario = (r: PowerFlowResult | null, kind: "whatif" | "time" = "whatif", net: string = getNetwork(), label?: string) => {
+    if (kind === "whatif") setWhatif((m) => { const n = { ...m }; if (r) n[net] = { result: r, label }; else delete n[net]; return n; });
+    else setTime((m) => { const n = { ...m }; if (r) n[net] = r; else delete n[net]; return n; });
   };
-  return <Ctx.Provider value={{ scenario, scenarioKind, scenarioNet, setScenario }}>{children}</Ctx.Provider>;
+  const clearTime = () => setTime({});
+  return <Ctx.Provider value={{ whatif, time, setScenario, clearTime }}>{children}</Ctx.Provider>;
 }
 
 export function useActiveScenario() {
   return useContext(Ctx);
 }
 
-// 「分別連動」:只有當情境所屬電網 === 指定電網(預設目前電網)時才回傳情境,否則視為現況(null)。
-// 讓北電網的模擬不會誤套到南電網的總覽,反之亦然;切回原電網即重新顯示其情境。
+// 指定電網 (預設目前電網) 的有效情境:whatif 優先,其次時段檢視;皆無 = 現況 (null)。
 export function useNetScenario(net: string = getNetwork()) {
-  const ctx = useActiveScenario();
-  const on = ctx.scenario != null && ctx.scenarioNet === net;
-  return { ...ctx, scenario: on ? ctx.scenario : null, scenarioKind: on ? ctx.scenarioKind : null };
+  const ctx = useContext(Ctx);
+  const w = ctx.whatif[net];
+  const t = ctx.time[net];
+  return {
+    ...ctx,
+    scenario: w?.result ?? t ?? null,
+    scenarioKind: (w ? "whatif" : t ? "time" : null) as ScenarioKind,
+    whatifLabel: w?.label,
+  };
 }
