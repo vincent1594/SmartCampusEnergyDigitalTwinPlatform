@@ -216,7 +216,7 @@ const REPORTS: ReportDef[] = [
         { item: "變壓器數", value: `${d.transformer_count} 台` },
         { item: "饋線數", value: `${d.feeder_count} 條` },
         { item: "VCB 數", value: `${d.vcb_count} 路` },
-        { item: "總負載", value: `${d.total_load_kw} kW / ${d.total_load_kvar} kVAR` },
+        { item: "總負載", value: `${d.total_load_kw} kW / 購 ${Math.round(d.grid_import_kvar)} kVAR(負載補償前 ${Math.round(d.total_load_kvar)} kVAR)` },
         { item: "系統損耗", value: `${d.system_loss_kw} kW / ${d.system_loss_kvar} kVAR` },
         { item: "最低電壓", value: `${d.min_voltage_pu} pu` },
         { item: "最大變壓器負載率", value: `${d.max_transformer_load_ratio_percent} %` },

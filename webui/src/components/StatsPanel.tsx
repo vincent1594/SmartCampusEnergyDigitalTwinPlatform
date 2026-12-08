@@ -127,7 +127,8 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
   const Demo = <Tag style={{ marginInlineStart: 4, color: C.muted, borderColor: C.border, background: "transparent", fontSize: 10 }}>示意</Tag>;
   const env = useEnv();
 
-  const Kpi = ({ label, value, unit, accent, demo, extra, icon }: { label: React.ReactNode; value: React.ReactNode; unit?: string; accent: string; demo?: boolean; extra?: string; icon?: React.ReactNode }) => (
+  const Kpi = ({ label, value, unit, accent, demo, extra, icon, tip }: { label: React.ReactNode; value: React.ReactNode; unit?: string; accent: string; demo?: boolean; extra?: string; icon?: React.ReactNode; tip?: string }) => (
+    <Tooltip title={tip}>
     <div style={{ ...panel, padding: "8px 10px 8px 12px", flex: 1, minWidth: 0, borderLeft: `3px solid ${accent}`, position: "relative", overflow: "hidden" }}>
       {icon && <span style={{ position: "absolute", top: 8, right: 10, color: accent, opacity: dark ? 0.5 : 0.26, fontSize: 16 }}>{icon}</span>}
       <div style={{ color: C.muted, fontSize: 12 }}>{label}{demo && Demo}</div>
@@ -136,6 +137,7 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
         {extra && <span style={{ fontSize: 10, color: C.muted, marginInlineStart: 4 }}>/ {extra}</span>}
       </div>
     </div>
+    </Tooltip>
   );
   const lbl = (t: string) => (scopeLabel ? <>{t} <span style={{ fontSize: 10.5, opacity: 0.85 }}>· {scopeLabel}</span></> : t);
 
@@ -281,8 +283,10 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
       </div>
 
       <div style={{ display: "flex", gap: 8 }}>
-        <Kpi label={lbl("總負載")} value={<CountUp value={dash.total_load_kw} decimals={0} />} unit="kW" accent={C.accent} extra={`${Math.round(dash.total_load_kvar)} kVAR`} icon={<ThunderboltOutlined />} />
-        <Kpi label={lbl("系統損耗")} value={<CountUp value={dash.system_loss_kw} decimals={1} />} unit="kW" accent="#fa8c16" extra={`${Math.round(dash.system_loss_kvar)} kVAR`} icon={<FireOutlined />} />
+        <Kpi label={lbl("總負載")} value={<CountUp value={dash.total_load_kw} decimals={0} />} unit="kW" accent={C.accent} extra={`購 ${Math.round(dash.grid_import_kvar)} kVAR`} icon={<ThunderboltOutlined />}
+          tip={`購 ${Math.round(dash.grid_import_kvar)} kVAR = 向台電購買的虛功 (電容補償後,與系統總功因一致);負載本身虛功 (補償前) ${Math.round(dash.total_load_kvar)} kVAR`} />
+        <Kpi label={lbl("系統損耗")} value={<CountUp value={dash.system_loss_kw} decimals={1} />} unit="kW" accent="#fa8c16" extra={`${Math.round(dash.system_loss_kvar)} kVAR`} icon={<FireOutlined />}
+          tip="虛功損耗:幾乎全在變壓器 (激磁 + 漏抗),電纜可忽略" />
       </div>
       <div style={{ display: "flex", gap: 8 }}>
         <Kpi label={lbl("最低電壓")} value={<CountUp value={dash.min_voltage_pu} decimals={4} />} unit="pu" accent={dash.min_voltage_pu < 0.95 ? "#ff4d4f" : "#52c41a"} extra={bldCode(pf)} icon={<DashboardOutlined />} />
