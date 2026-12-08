@@ -13,6 +13,41 @@ import LoadRatioTag from "./LoadRatioTag";
 
 const kindStep: Record<string, string> = { source: "台電進線", vcb: "VCB", feeder: "饋線", transformer: "變壓器", building: "建築" };
 
+// 小節標題 (取代 antd Divider 大字標題,版面較緊湊)
+function SectionTitle({ children, extra }: { children: ReactNode; extra?: ReactNode }) {
+  return (
+    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", fontSize: 12.5, fontWeight: 600, color: "#666", margin: "12px 0 6px" }}>
+      <span>{children}</span>{extra && <span style={{ fontWeight: 400, fontSize: 11, color: "#aaa" }}>{extra}</span>}
+    </div>
+  );
+}
+
+/** 受電站區塊:北 X (純受電站) 與南 H1 (受電站兼建物) 共用同一種呈現。 */
+function SourceBlock({ letter, dash, showTitle }: { letter: string; dash?: DashboardSummary; showTitle: boolean }) {
+  const side = getNetwork() === "south" ? "南側" : "北側";
+  const cell = (label: string, value: ReactNode) => (
+    <div style={{ background: "#fafafa", borderRadius: 6, padding: "6px 8px" }}>
+      <div style={{ fontSize: 11, color: "#999" }}>{label}</div>
+      <div style={{ fontSize: 14, fontWeight: 600, color: "#333" }}>{value}</div>
+    </div>
+  );
+  return (
+    <div>
+      <Space size={6} wrap>
+        <Tag color="purple">受電站</Tag>
+        {showTitle && <b style={{ fontSize: 16 }}>{letter}棟</b>}
+        <span style={{ fontSize: 12, color: "#888" }}>台電 11.4kV 進線</span>
+      </Space>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6, marginTop: 8 }}>
+        {cell("VCB 匯集", <>{dash?.vcb_count ?? "—"} <span style={{ fontSize: 11, fontWeight: 400 }}>路</span></>)}
+        {cell(`${side}供電建築`, <>{dash?.substation_count != null ? dash.substation_count + 1 : "—"} <span style={{ fontSize: 11, fontWeight: 400 }}>棟</span></>)}
+        {cell(`${side}總負載`, <>{dash ? Math.round(dash.total_load_kw).toLocaleString() : "—"} <span style={{ fontSize: 11, fontWeight: 400 }}>kW</span></>)}
+      </div>
+      <div style={{ marginTop: 6, fontSize: 12, color: "#cf1322" }}>此處停電 → 整個{side}系統停電</div>
+    </div>
+  );
+}
+
 /** 全校總覽用:單一電網的建物 + 變壓器 (南、北各一筆)。 */
 export interface NetOverview { net: string; buildings: BuildingSummary[]; trafos: TransformerDetail[] }
 
@@ -243,18 +278,26 @@ export default function FocusPanel({ buildings, trafos, dash, overview, onPickOv
   // ---- 受電站(依當前系統:北 X / 南 H1)----
   if (focus.kind === "source") {
     const sl = SOURCE_LETTER_BY_NET[getNetwork()] ?? "X";
-    const side = getNetwork() === "south" ? "南側" : "北側";
+    // 各 VCB 供電棟數 (由建物 → 變壓器 → VCB 彙整),讓純受電站卡片也有可點的內容
+    const vcbRows = [...trafos.reduce((m, t) => {
+      if (!t.vcb_id) return m;
+      const r = m.get(t.vcb_id) ?? { id: t.vcb_id, name: t.vcb_name ?? t.vcb_id, letters: new Set<string>() };
+      buildings.filter((b) => b.transformer_name === t.name).forEach((b) => r.letters.add(buildingLetter(b.id)));
+      return m.set(t.vcb_id, r);
+    }, new Map<string, { id: string; name: string; letters: Set<string> }>()).values()]
+      .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
     return (
-      <Descriptions title={`台電受電站(${sl}棟)`} bordered column={1} size="small">
-        <Descriptions.Item label="進線">台電 11.4kV</Descriptions.Item>
-        <Descriptions.Item label="VCB">{dash?.vcb_count ?? "—"} 路(皆於 {sl}棟匯集)</Descriptions.Item>
-        <Descriptions.Item label="供電建築">
-          {dash?.substation_count != null ? dash.substation_count + 1 : "—"} 棟
-          <span style={{ color: "#999", fontSize: 12, marginInlineStart: 4 }}>(含受電站 {sl}棟)</span>
-        </Descriptions.Item>
-        <Descriptions.Item label={`${side}總負載`}>{dash?.total_load_kw ?? "—"} kW</Descriptions.Item>
-        <Descriptions.Item label="停電影響">此處停電 → 整個{side}系統停電</Descriptions.Item>
-      </Descriptions>
+      <>
+        <SourceBlock letter={sl} dash={dash} showTitle />
+        <SectionTitle extra="點擊看該 VCB">各 VCB 供電建築</SectionTitle>
+        {vcbRows.map((v) => (
+          <div key={v.id} onClick={() => setFocus({ kind: "vcb", id: v.id, label: v.name })}
+            style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12.5, padding: "5px 8px", marginBottom: 4, borderRadius: 5, background: "#fafafa", cursor: "pointer" }}>
+            <span style={{ color: "#444", whiteSpace: "nowrap" }}>{v.name}</span>
+            <span style={{ color: "#888", whiteSpace: "nowrap" }}>{v.letters.size} 棟</span>
+          </div>
+        ))}
+      </>
     );
   }
 
@@ -273,14 +316,20 @@ export default function FocusPanel({ buildings, trafos, dash, overview, onPickOv
     const vcbName = zoneTrafos[0]?.vcb_name ?? "—";
     // 此棟是否即為該系統受電站(南 H1 兼宿舍 / 北 X)→ 卡片同時標明受電站身分與資訊
     const isSource = letter === (SOURCE_LETTER_BY_NET[getNetwork()] ?? "");
-    const side = getNetwork() === "south" ? "南側" : "北側";
+    // 同一 VCB 供電的其他建築 (依字母去重,保留代表負載 id 供點擊聚焦)
+    const vcbIds = new Set(zoneTrafos.map((t) => t.vcb_id).filter(Boolean));
+    const siblings = [...buildings.reduce((m, b) => {
+      const L = buildingLetter(b.id);
+      const t = trafoByName.get(b.transformer_name);
+      if (L !== letter && t?.vcb_id && vcbIds.has(t.vcb_id) && !m.has(L)) m.set(L, { letter: L, name: b.name.replace(/\s*\(.*\)/, ""), repId: b.id });
+      return m;
+    }, new Map<string, { letter: string; name: string; repId: string }>()).values()].sort((a, b) => a.letter.localeCompare(b.letter));
     return (
       <>
         {isSource && (
           <>
-            <Space size={6}><Tag color="purple">受電站</Tag><span style={{ fontSize: 13, color: "#555" }}>台電 11.4kV 進線 · {dash?.vcb_count ?? "—"} 路 VCB 匯集</span></Space>
-            <div style={{ marginTop: 4, fontSize: 12, color: "#cf1322" }}>此處停電 → 整個{side}系統停電</div>
-            <Divider style={{ margin: "8px 0" }} />
+            <SourceBlock letter={letter} dash={dash} showTitle={false} />
+            <Divider style={{ margin: "10px 0" }} />
           </>
         )}
         {/* 精簡版:基本資料兩行 + 變壓器小標籤 (多台時不再一台一列),維持焦點面板一頁不捲動 */}
@@ -291,7 +340,7 @@ export default function FocusPanel({ buildings, trafos, dash, overview, onPickOv
         <div style={{ marginTop: 6, fontSize: 13, color: "#555" }}>
           區域總負載 <b>{totalLoad.toFixed(1)} kW</b><span style={{ color: "#ccc", margin: "0 6px" }}>|</span>{vcbName}
         </div>
-        <Divider orientation="left" style={{ margin: "8px 0 6px" }}>變壓器(點擊切換)</Divider>
+        <SectionTitle extra="點擊切換">變壓器</SectionTitle>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
           {zoneTrafos.map((t) => {
             const r = trRatio(t.id, t.load_ratio_percent);
@@ -304,10 +353,23 @@ export default function FocusPanel({ buildings, trafos, dash, overview, onPickOv
             );
           })}
         </div>
-        <Divider orientation="left" style={{ margin: "8px 0 4px" }}>供電路徑</Divider>
+        <SectionTitle>供電路徑</SectionTitle>
         <PathView nodes={(bd?.supply_path ?? []).map((n) => n.kind === "transformer" ? { ...n, load_ratio_percent: trRatio(n.id, n.load_ratio_percent ?? null) } : n.kind === "feeder" ? { ...n, load_ratio_percent: fdRatio(n.id, n.load_ratio_percent ?? null) } : n)} onPick={setFocus}
           local={bd ? localSupplyOf(bd, scenario) : null} />
-        <Button type="primary" ghost size="small" style={{ marginTop: 8 }} onClick={() => navigate("/scenario")}>規劃模擬</Button>
+        {siblings.length > 0 && (
+          <>
+            <SectionTitle extra="點擊切換">同 VCB 供電的其他建築</SectionTitle>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              {siblings.map((x) => (
+                <span key={x.letter} onClick={() => setFocus({ kind: "building", id: x.repId, label: `${x.letter}棟` })}
+                  style={{ cursor: "pointer", fontSize: 12, padding: "2px 8px", borderRadius: 6, border: "1px solid #e5e7eb", background: "#fafafa", whiteSpace: "nowrap" }}>
+                  <b>{x.letter}</b> <span style={{ color: "#888" }}>{x.name.slice(0, 6)}</span>
+                </span>
+              ))}
+            </div>
+          </>
+        )}
+        <Button type="primary" ghost size="small" style={{ marginTop: 12 }} onClick={() => navigate("/scenario")}>規劃模擬</Button>
       </>
     );
   }
