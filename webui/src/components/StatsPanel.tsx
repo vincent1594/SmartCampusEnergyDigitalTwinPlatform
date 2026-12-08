@@ -1,4 +1,4 @@
-// 系統狀態 + KPI + 日負載曲線 + 告警統計 + 環境監測 的左欄面板。
+// 系統狀態 + KPI + 日負載曲線 + 環境監測 的左欄面板 (告警統計已移除,告警見「告警紀錄」頁)。
 // 主題自適應:dark = 戰情室發光版;light = 工作台白卡版。
 // 環境監測:Open-Meteo 免費即時資料(南臺科大座標),失敗回退示意值。
 import { CloudOutlined, DashboardOutlined, DeploymentUnitOutlined, FireOutlined, PercentageOutlined, ThunderboltOutlined } from "@ant-design/icons";
@@ -183,15 +183,6 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
   const maxTr = useMemo(() => pf.transformer_loadings.reduce<typeof pf.transformer_loadings[number] | null>(
     (a, b) => (a == null || b.load_ratio_percent > a.load_ratio_percent ? b : a), null), [pf]);
 
-  const alerts = useMemo(() => {
-    let warn = 0, note = 0;
-    const add = (r: number) => (r > 100 ? warn++ : note++);
-    pf.transformer_loadings.filter((t) => t.load_ratio_percent >= 80).forEach((t) => add(t.load_ratio_percent));
-    pf.feeder_loadings.filter((f) => f.load_ratio_percent >= 80).forEach((f) => add(f.load_ratio_percent));
-    pf.building_voltages.filter((b) => b.voltage_pu < 0.95).forEach(() => note++);
-    return { warn, note };
-  }, [pf]);
-
   const statusColor = dash.status === "OK" ? "#52c41a" : dash.status === "WARNING" ? "#faad14" : "#ff4d4f";
   const statusDesc = dash.status === "OK" ? "正常運轉" : dash.status === "WARNING" ? "需注意" : "異常";
 
@@ -285,14 +276,6 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
               ? <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: C.muted, fontSize: 11, textAlign: "center", lineHeight: 1.6 }}>此電網日負載曲線<br /><b>開發中</b></div>
               : <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: C.muted, fontSize: 11 }}>載入中…</div>}
         </div>
-      </div>
-
-      {/* 告警統計 */}
-      <div style={{ ...panel, display: "flex", justifyContent: "space-around", textAlign: "center", padding: "10px 12px" }}>
-        <div><div style={{ color: C.muted, fontSize: 12 }}>告警統計</div><div style={{ fontSize: 24, fontWeight: 700, color: alerts.warn ? "#ff4d4f" : "#52c41a" }}>{alerts.warn + alerts.note}</div></div>
-        <div style={{ borderLeft: `1px solid ${C.border}` }} />
-        <div><div style={{ color: "#faad14", fontSize: 12 }}>⚠ 警告</div><div style={{ fontSize: 20, color: C.text }}>{alerts.warn}</div></div>
-        <div><div style={{ color: "#1677ff", fontSize: 12 }}>● 注意</div><div style={{ fontSize: 20, color: C.text }}>{alerts.note}</div></div>
       </div>
 
       {/* 環境監測:PV 導向(Open-Meteo 即時日照/氣溫/雲量 + 估算模組溫度) */}
