@@ -45,7 +45,7 @@ const LAT = 22.9925, LON = 120.2255;
 const CO2_EF = 0.494;
 
 // PV 導向環境:即時氣溫、雲量、日照(GHI),並估算模組溫度
-// 最低電壓建物 → 棟別代號 (南北一致:LOAD_C → C棟、LOAD_H1_2 → H1棟);找不到對應 ID 時沿用名稱 (全校模式已預先組好「南·H1棟」)
+// KPI 後綴統一「[英文代號]棟」(南北一致):最低電壓建物 LOAD_C → C棟、LOAD_H1_2 → H1棟
 const bldCode = (pf: PowerFlowResult) => {
   const n = pf.min_voltage_building_name;
   if (!n) return undefined;
@@ -87,7 +87,7 @@ function useEnv(): EnvData {
 }
 
 export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curveDate, peakHour, selectedHour, onScrubHour, dayDev = false,
-  dayOptions, defaultDate, onPickDate, dayLoading = false, dual, kpiScope }: {
+  dayOptions, defaultDate, onPickDate, dayLoading = false, dual, kpiScope, trafoBldg }: {
   dash: DashboardSummary; pf: PowerFlowResult; dark?: boolean;
   daySnapshots?: PowerFlowResult[];            // 歷史尖峰日 24h 實測快照(供拖曳基準點)
   curveDate?: string;                          // 曲線所屬日期(歷史尖峰最高日)
@@ -100,11 +100,12 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
   onPickDate?: (date: string) => void;
   dayLoading?: boolean;                        // 切換日期後 24h 潮流計算中
   kpiScope?: string;                           // KPI 範圍標示 (全校模式:「全校 北+南」)
+  trafoBldg?: Record<string, string>;          // 變壓器 → 供電棟別代號 (TR_P → P、TR_CD → C/D、TR_H6_1 → H6)
   // 全校雙曲線:另一電網同一天曲線疊上 (共用基準點);yOptions = 他網可選日 (Y 軸固定刻度取兩網最大)
   dual?: {
     primary: { label: string; color: string };
     second: { label: string; color: string; snapshots?: PowerFlowResult[]; loading?: boolean; missing?: boolean };
-    yOptions?: DayOption[];
+    yOptions?: DayOption[];                    // Y 軸刻度依據:兩網各自的可選日 (單網尖峰)
   };
 }) {
   const dayMap = useMemo(() => new Map((dayOptions ?? []).map((d) => [d.date, d])), [dayOptions]);
@@ -181,7 +182,7 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
   const mFloor = Math.floor(markIdx);
   const markVal = trendY.length ? trendY[mFloor] + ((trendY[Math.min(trendY.length - 1, mFloor + 1)] ?? trendY[mFloor]) - trendY[mFloor]) * (markIdx - mFloor) : 0;
   const pinLabel = real
-    ? (selectedHour != null
+    ? (selectedHour != null && !(peakHour != null && Math.abs(selectedHour - peakHour) < 0.01)
         ? `${String(Math.round(selectedHour)).padStart(2, "0")}:00`
         : (peakHour != null ? `尖峰 ${String(peakHour).padStart(2, "0")}:00` : "基準"))
     : "基準";
@@ -190,7 +191,8 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
   // 不被 KPI 進場動畫每幀重渲染 churn(否則 setOption 連發會打斷曲線進場動畫)。
   // Y 軸固定刻度:以該電網全期可選日中的最高尖峰取整 (北 4,000 / 南 2,000 kW),切換日期時刻度不變,各日高低可直接比較。
   const yFixed = useMemo(() => {
-    const mx = Math.max(0, ...(dayOptions ?? []).map((d) => d.peak_kw), ...(dual?.yOptions ?? []).map((d) => d.peak_kw));
+    // 雙曲線:刻度取「各網」單日最大 (dual.yOptions = 兩網各自清單);勿用全校合計尖峰 (曲線不畫合計)
+    const mx = Math.max(0, ...(dual?.yOptions ?? dayOptions ?? []).map((d) => d.peak_kw));
     if (!mx) return undefined;
     const step = 10 ** Math.floor(Math.log10(mx)) / 2;
     const max = Math.ceil(mx / step) * step;
@@ -273,7 +275,7 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
       </div>
       <div style={{ display: "flex", gap: 8 }}>
         <Kpi label="最低電壓" value={<CountUp value={dash.min_voltage_pu} decimals={4} />} unit="pu" accent={dash.min_voltage_pu < 0.95 ? "#ff4d4f" : "#52c41a"} extra={bldCode(pf)} icon={<DashboardOutlined />} />
-        <Kpi label="最大變壓器" value={<CountUp value={dash.max_transformer_load_ratio_percent} decimals={1} />} unit="%" accent="#faad14" extra={maxTr?.transformer_name} icon={<DeploymentUnitOutlined />} />
+        <Kpi label="最大變壓器" value={<CountUp value={dash.max_transformer_load_ratio_percent} decimals={1} />} unit="%" accent="#faad14" extra={maxTr ? (trafoBldg?.[maxTr.transformer_name] ? `${trafoBldg[maxTr.transformer_name]}棟` : maxTr.transformer_name) : undefined} icon={<DeploymentUnitOutlined />} />
       </div>
       <div style={{ display: "flex", gap: 8 }}>
         <Kpi label="系統總功因" value={<CountUp value={sysPf} decimals={2} />} accent={pfColor} icon={<PercentageOutlined />} />

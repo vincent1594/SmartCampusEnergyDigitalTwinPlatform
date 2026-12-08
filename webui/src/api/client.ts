@@ -30,7 +30,7 @@ import type {
   TreeAnalysis,
   TreeTarget,
   VcbDetail,
-  VisitStats, MeterReport, DayOptions } from "./types";
+  VisitStats, MeterReport, DayOption, DayOptions } from "./types";
 import { asset } from "../lib/asset";
 // 開發時用相對路徑 → 由 Vite proxy 轉到本機後端 (127.0.0.1:8126)。
 // 正式版讀 VITE_API_BASE_URL:Render(.env.production)= Render 後端;
@@ -141,6 +141,8 @@ export const api = {
     return get<FD>(napi("/scenario/forecast-day"));
   },
   forecastDayDates: () => get<DayOptions>(napi("/scenario/forecast-day/dates")),
+  // 全校日曲線:兩網共同日子 + 合計尖峰;default = 全校合計尖峰日 (全校總覽的固定基準,與目前電網無關)
+  campusDayCurve: () => get<{ default: string; days: DayOption[]; networks: string[] }>("/api/campus/day-curve"),
   forecastDayDatesOf: (net: string) => get<DayOptions>(`/api/${net}/scenario/forecast-day/dates`),
   // 指定電網某日 24h 快照 (全校雙曲線用);北網且為靜態檔那天 → 用靜態檔 (瞬間)
   forecastDayOf: async (net: string, date: string): Promise<{ date: string; peak_hour: number; snapshots: PowerFlowResult[] }> => {
