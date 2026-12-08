@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/vincent1594/SmartCampusEnergyDigitalTwinPlatform/actions/workflows/ci.yml/badge.svg)](https://github.com/vincent1594/SmartCampusEnergyDigitalTwinPlatform/actions/workflows/ci.yml)
 
-使用 **PandaPower** 對校園 11.4kV 配電系統建模(**北電錶** X 棟受電 12 VCB + **南電錶** H1 棟受電 6 VCB,兩網獨立建模、平台可切換/合併總覽)並進行多情境潮流分析,並在其上包覆一層 **FastAPI + React** 數位孿生平台供營繕組查詢/模擬。採分層、模組化設計,負載與變壓器參數取自校園實際變壓器細部資料與 EMS 實測。
+使用 **PandaPower** 對校園 11.4kV 配電系統建模(**北電錶** X 棟受電 12 VCB + **南電錶** H1 棟受電 6 VCB,兩網獨立建模、平台可切換/合併總覽)並進行多情境潮流分析,並在其上包覆一層 **FastAPI + React** 數位孿生平台供營繕組查詢/模擬。採分層、模組化設計,負載與變壓器參數取自校園實際變壓器細部資料與 **EMS 逐時實測**(北:各饋線 2023/03–06;南:17 支電錶 2022/08–2023/09)。
 
 ---
 
@@ -26,9 +26,12 @@ SmartCampusEnergyDigitalTwinPlatform/
 │   │   │   └── area_loads.py  pv.py  academic_calendar.py
 │   │   ├── models/            # 🔨 建模層:network_builder.py + XGBoost 模型 (*.pkl)
 │   │   ├── analysis/          # 📈 分析層:power_flow (潮流) / xgb_forecast (饋線負載預測)
-│   │   └── dataset/           # EMS 實測逐時功率 (11203-04、11205-06 各饋線)
-│   └── south/                 # 南電錶 (H1 MVCB 受電,6 VCB;負載暫為佔位)
-│       └── provider.py  data/  models/  analysis/   (負載暫為估算,尚無 EMS)
+│   │   └── dataset/           # ems_feeders_hourly.csv (+ .meta.json):EMS 各饋線逐時原始值 (2023/03–06)
+│   └── south/                 # 南電錶 (H1 MVCB 受電,6 VCB / 14 台變壓器)
+│       ├── provider.py  models/  analysis/
+│       ├── data/meter_map.py  # 單線圖 ⇄ EMS 電錶對應 (唯一真相來源)
+│       ├── data/meter_loads.py # 電錶讀取 + 清洗 (斷線/補傳/離群/H201 離線暫代) + 抖動平滑
+│       └── dataset/           # meters_hourly.csv (+ .meta.json):17 支電錶逐時原始值 (2022/08–2023/09)
 │
 ├── webapi/                    # 🌐 數位孿生平台 — FastAPI 後端 (包覆上述電網模型)
 │   ├── main.py  config.py  state.py  engine.py  db.py
@@ -40,6 +43,7 @@ SmartCampusEnergyDigitalTwinPlatform/
 ├── webui/                     # 💻 前端 (React + Vite + TypeScript + Ant Design)
 │   └── src/  (pages/ components/ api/ auth/ focus/ scenario/ theme/ lib/)
 │
+├── tools/build_dataset.py     # 原始 EMS Excel → 精簡資料檔 dataset/*.csv (Excel 不進 git)
 ├── tools/build_forecast_day.py  # 重建前端日曲線靜態檔 webui/public/forecast-day.json
 ├── tests/test_smoke.py        # 🧪 CI 測試:API 煙霧測試 + 潮流回歸 (不進部署映像)
 ├── .github/workflows/ci.yml   # GitHub Actions CI 設定
@@ -70,20 +74,22 @@ python -m networks.north.analysis.xgb_forecast
 
 網站開啟時建立的基準電網(首頁、設備查詢、潮流等皆依此):
 
-| 電網 | 情境 | 負載來源 | 說明 |
-|------|------|----------|------|
-| 北網 | **S0** | `ems` | EMS 實測尖峰日 2023/06/08 14:00,直接用實測淨值 (PV 係數 0,不縮放) |
-| 南網 | **S2** | `transformer` | MVCB 總盤 95 百分位 1,653 kW,依各台變壓器負載比例縮放 |
+| 電網 | 情境 | 負載來源 | 基準時刻 | 系統負載 |
+|------|------|----------|----------|----------|
+| 北網 | **S0** | `ems` 各饋線實測 | 2023/06/08 14:00(全期尖峰) | 3,511.7 kW |
+| 南網 | **S3** | `meter` 各電錶實測 | 2023/06/07 15:00(全期尖峰) | 1,700.2 kW |
+| 全校 | — | 北+南同一時刻合計 | 2023/05/30 14:00(合計尖峰) | 5,030 kW(北 3,486 + 南 1,544) |
 
-定義於 `networks/<north|south>/data/parameters.py` 的 `SCENARIOS`。
-其他情境 (北網 S1、S1.1、S1.2、S2;南網 S1) **網站不使用**。
+- 尖峰只從「未經清洗修正」的日子挑選;數值皆為抄表抖動平滑後(見〈資料來源與清洗〉)。
+- 全校基準日 = 兩網皆有完整 24h 實測的共同日子(122 天)中合計尖峰最高者,與從哪個電網進入無關(`GET /api/campus/day-curve`)。
+- 定義於 `networks/<north|south>/data/parameters.py` 的 `SCENARIOS`。其他情境 (北網 S1、S1.1、S1.2、S2;南網 S1、S2) **網站不使用**。
 網站上的「時間點預測」「情境模擬」是依畫面輸入即時計算,不讀這張表。
 
 ---
 
 ## 負載分配方法
 
-`network_builder` 依情境 `method` 決定各負載點有功 P,Q 由功因推算。所有方法皆考慮太陽能(PV)出力。
+`network_builder` 依情境 `method` 決定各負載點有功 P,Q 由功因推算。
 
 | method | 來源 | 說明 |
 |--------|------|------|
@@ -95,14 +101,19 @@ python -m networks.north.analysis.xgb_forecast
 | `transformer` (預設) | 各台平均負載 × 分散係數 | `k = 目標總量 / Σ各台平均負載` |
 
 ```
-PV 還原:EMS 實測/預測為「淨台電值」→ gross = 饋線淨值 + Σ該饋線PV → 按權重拆 gross → 再扣各棟 PV
-Q_i = P_i × tan(arccos(pf_i))        ← pf 為各台運轉功因
+各棟淨台電 P_i = 饋線用電 × 權重_i − 該棟 PV 出力     ← 2023 EMS 讀值未受 PV 影響 (= 實際用電)
+Q_i = P_i × tan(arccos(pf_i))                         ← pf 為各台運轉功因
 ```
+
+> **2023 年的 EMS 實測 = 全部向台電購電**:假日中午讀數不低於半夜(P 棟 VCB4 假日 中午/半夜 = 1.16、全期最低 19.6 kW;
+> 95 kWp 若自發自用應壓到近 0)→ 當年太陽能未影響校內電錶(未建置或全額躉售);儲能/微電網 2025-10-31 才竣工。
+> 故實測情境(S0、日曲線)PV 係數一律 0;PV/儲能只在「規劃模擬」中出現,且會**減少**台電購電
+> (2026/06/08 14:00、係數 0.8:購電 −419 kW = L/M/P 淨扣 316 + 微電網發電 102)。開關見 `pv.EMS_NET_OF_PV`。
 
 - 負載原值(各台平均負載、功因)存於 `networks/north/data/load_data.py`,不被縮放覆寫。
 - 已對應變壓器之並聯電容折入運轉功因;少數未對應/歧義負載沿用估計值(報告會標註)。
 - **微電網棟 (D、Z)**:照上式扣完 PV 後,`network_builder` 再把 PV 加回負載(= 實際用電),
-  改由太陽能發電設備 (sgen) 供給 → 母線淨功率不變,但看得到發電量。L/M/P 的 PV 仍從負載淨扣。
+  改由太陽能發電設備 (sgen) 供給 → 母線淨功率 = 用電 − PV,且看得到發電量。L/M/P 的 PV 從負載淨扣。
 
 ---
 
@@ -117,8 +128,26 @@ Q_i = P_i × tan(arccos(pf_i))        ← pf 為各台運轉功因
 | Z 棟 (西淮館) | `TR_Z_MAIN` 200kVA 的 220V 母線 (VCB2) | PV_Z 29.4 kWp | BESS_Z 25 kW / 105 kWh | GEN_Z LPG 14 kW |
 
 - pandapower 元件:太陽能 = `sgen`(出力 = kWp × 日照係數,逆變器額定封頂);儲能 = `storage`;發電機 = `sgen(type="LPG")`。
-- 基準情境:儲能待機、發電機停用;北網基準日照係數為 0,故太陽能出力顯示 0,選「規劃模擬」時間點可看出力。
+- 基準情境:儲能待機、發電機停用;2023 實測基準日照係數為 0(當年太陽能未影響電錶、微電網尚未竣工),故太陽能出力顯示 0,選「規劃模擬」時間點可看出力。
+- 母線潮流表:太陽能/儲能皆為跟隨電網的逆變器(固定功率),潮流分類屬 **PQ**;全網僅台電進線為 Slack,無 PV(電壓控制)母線。
 - 介接變壓器 (200 / 75 / 50 kVA) 未建成潮流元件,設備直接掛 220V 母線(其損耗與壓降未計)。ACB 暫不建模。
+
+---
+
+## 資料來源與清洗
+
+| | 北電錶 | 南電錶 |
+|---|---|---|
+| 原始資料 | EMS 匯出 11203-04、11205-06(北)各 VCB 饋線逐時 | EMS 匯出 7 檔(11108–11209),17 支電錶逐時 |
+| 期間 | 2023/03/01–06/30(2,928 小時,無缺漏) | 2022/08/01–2023/09/30(10,224 小時) |
+| 版控檔 | `networks/north/dataset/ems_feeders_hourly.csv` | `networks/south/dataset/meters_hourly.csv` |
+| 清洗 | 無需(無缺漏/停擺/負值) | 全表停擺 161h(補傳累積值攤回、短斷線守恆補值)、離群→缺值、≤3h 內插;經修正的 104 天不參與尖峰挑選 |
+| 電錶層級 | 饋線 VCB1–11 直接對應(VCB12 為電容) | H101 為虛擬總表不用;**H104(MP3)讀值 ≈ MP1 不可用**;H2 用 H201,其離線 1,593h 以 H104−H103 暫代 |
+| 平滑 | 抄表時點抖動(相鄰小時一高一低)→ [¼,½,¼] 中心加權,總能量守恆;北尖峰原始 4,220 → 平滑 3,512 kW | 同左 |
+
+- **原始 Excel 不進 git**(`.gitignore` 已排除 `*.xlsx` / `*.xls`)。後端讀精簡資料檔 `dataset/*.csv`(原始讀值原封不動,清洗與平滑仍在程式中進行)。
+- 拿到新的 EMS Excel 時:放進 `networks/<north|south>/dataset/` → `python tools/build_dataset.py`(轉檔後自動讀回與 Excel 逐值比對)→ 提交 CSV。
+- 設 `BAYESGRID_FROM_EXCEL=1` 可強制改讀原始 Excel(除錯用)。
 
 ---
 
@@ -151,8 +180,8 @@ Q_i = P_i × tan(arccos(pf_i))        ← pf 為各台運轉功因
 
 - 6 條 VCB 饋線(VCB5 為獨立電容饋線)
 - 14 台變壓器,合計 11,000 kVA
-- 14 個負載接入點:E 圖書資訊館、H1/H6 宿舍、U 優活館、O 高齡福祉館(即北電錶模型未含的建物)
-- 負載為依變壓器實測運轉值估算,尚無 EMS 逐時資料 → 需量/歷史/預測功能暫不開放
+- 14 個負載接入點:E 圖書資訊館、H1/H2/H6 宿舍(H2 現為育成中心)、U 優活館、O 高齡福祉館(即北電錶模型未含的建物)
+- 負載 = EMS 17 支電錶逐時實測(對應見 `meter_map.py`、驗證中心「南電錶 電錶對應」);日負載曲線、EUI 已開放,需量預測/決策樹待後續
 
 南北合計 51 台變壓器,與校方 Excel 規格表 52 台僅差 1 台(北電 N 棟少計)。
 
@@ -163,6 +192,7 @@ Q_i = P_i × tan(arccos(pf_i))        ← pf 為各台運轉功因
 | 操作 | 命令 / 位置 |
 |------|------|
 | 重訓 XGBoost | `python -m networks.north.analysis.xgb_forecast` |
+| 更新 EMS 資料 | Excel 放進 `networks/<north\|south>/dataset/` → `python tools/build_dataset.py` → 提交 `dataset/*.csv` |
 | 重建日曲線靜態檔 | `python -m tools.build_forecast_day`(改模型/負載/拓撲後必跑;`--check` 只檢查) |
 | 改情境/負載目標 | 編輯 `networks/<north\|south>/data/parameters.py` 的 `SCENARIOS` |
 | 改電壓規範 | 改 `VOLTAGE_LIMIT_MIN/MAX` |
@@ -218,6 +248,10 @@ python -m uvicorn webapi.main:app --reload --port 8126
 | `GET /api/powerflow` | base 潮流結果(含微電網設備出力 `der_outputs`) |
 | `POST /api/scenario/run` | 情境 what-if 模擬 (改負載/容量/線長) before/after |
 | `POST /api/scenario/forecast` | 指定時點 + PV → XGBoost 預測負載後模擬 |
+| `GET /api/scenario/forecast-day[?date=]` | 某日 24h 實測潮流快照(日負載曲線;預設為該網尖峰日) |
+| `GET /api/scenario/forecast-day/dates` | 日負載曲線可選日期(24h 皆有實測;標示尖峰日、經修正日) |
+| `GET /api/assets/meters` | 南電錶:單線圖 ⇄ 電錶對應表 + 資料品質報告(驗證中心) |
+| `GET /api/campus/day-curve`(無電網前綴) | 全校:兩網共同日子 + 合計尖峰;`default` = 全校基準日 |
 
 分層:`routes → services → mappers(翻譯)→ engine(橋接既有 builder/power_flow)`。
 Scenario 一律 `deepcopy(base_net)` 後改 clone 再 runpp,base 永不被汙染。
@@ -232,9 +266,12 @@ npm run dev          # http://localhost:5173 (dev 透過 vite proxy 轉 127.0.0.
 
 - 導覽列:校園總覽(`/`)、設備查詢、規劃模擬、能源管理、決策樹分析(`/tree`,行事曆用電分析)、告警紀錄、報表匯出、驗證中心。
 - 校園地圖:C/D/Z 棟標再生能源徽章(位置避開建物與文字);供電路徑在變壓器與建築間顯示低壓母線與本地電源。
+- **日負載曲線**:可選任一有完整實測的日期(紅點 = 尖峰日、橘點 = 經修正日);拖曳基準點,KPI/地圖/焦點即時連動;Y 軸固定刻度(兩網一致)。
+- **全校供電總覽**(未選焦點時):北/南兩條曲線同圖(北藍、南橘)、共用基準點;固定採全校基準日 2023/05/30;KPI 為南北同一時刻合計,最低電壓/最大變壓器後綴「[代號]棟」。
 - 三大全站 Context:
   - **FocusContext** — 目前關注對象(建築/變壓器/VCB/饋線/電源),連動地圖聚光燈、詳情面板、模擬預填。
-  - **ActiveScenarioContext** — 模擬結果疊加,全頁負載率色彩即時切換 base ↔ scenario(不重抓 API)。
+  - **ActiveScenarioContext** — 模擬結果疊加,**每個電網各一格**:規劃模擬(whatif)與日曲線時段(time)分開存、同網 whatif 優先。
+    北/南可同時各有模擬;全校總覽各網用各自結果再合計,頂部每網一個「模擬 · 還原現況」標籤,曲線上以 ◆ 標模擬點(單一時間點)。
   - **ThemeContext** — 深/淺色主題。
 
 ---
@@ -261,10 +298,14 @@ npm run dev          # http://localhost:5173 (dev 透過 vite proxy 轉 127.0.0.
 **研究模型**
 - [ ] **短路電流分析(下一階段)**:三相短路 `calc_sc` 對照 VCB 遮斷額定
 - [ ] N-1 設備停機情境
-- [ ] 南電錶模型校正(負載尚為估算)
+- [x] 南電錶負載改接 EMS 電錶實測(單線圖 ⇄ 電錶對應、清洗、H104/H201 處理)
+- [ ] 南電錶需量預測 / 決策樹分析
 
 **數位孿生平台**
 - [x] 微電網建模 + 地圖徽章 + 供電路徑本地電源 (獨立微電網頁已移除)
+- [x] 日負載曲線日期選擇 + 全校雙曲線 + 全校 KPI 合計
+- [x] 規劃模擬北/南分別連動(全校總覽合計)
+- [ ] 規劃模擬延伸成整天(模擬變化量套到 24h,曲線多一條虛線)
 - [ ] 規劃模擬:儲能充放電 / 發電機啟停控制
 - [ ] 停電孤島供電標示與續航時間(待確認 D 棟自動孤島範圍)
 - [ ] 即時監控(需接 EMS 即時資料)
@@ -287,4 +328,4 @@ npm run dev          # http://localhost:5173 (dev 透過 vite proxy 轉 127.0.0.
 
 ---
 
-**最後更新**: 2026-12-08 ｜ **版本**: v1.1.0 (決策樹行事曆用電分析 + 全校供電總覽;前版 v1.0.0 南北電錶整合 + 數位孿生平台 + 微電網建模)
+**最後更新**: 2026-12-08 ｜ **版本**: v1.2.0 (南電錶 EMS 實測整合 + 抄表抖動平滑 + 日曲線選日/全校雙曲線 + 規劃模擬南北分別連動 + 2023 太陽能實證;前版 v1.1.0 決策樹行事曆用電分析 + 全校供電總覽)

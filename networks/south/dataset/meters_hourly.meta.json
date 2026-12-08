@@ -1,0 +1,31 @@
+{
+  "files": [
+    "11108-09.xlsx",
+    "11110-11.xlsx",
+    "11112-01.xlsx",
+    "11202-03.xlsx",
+    "11204-05.xlsx",
+    "11206-07.xlsx",
+    "11208-09.xlsx"
+  ],
+  "labels": {
+    "PM_H101": "PM_H101 H1一舍B1F總電氣室MVCB盤",
+    "PM_E01": "PM_E01 E棟B1F圖資大樓",
+    "PM_E02": "PM_E02 E棟MAC南面",
+    "PM_E03": "PM_E03 E棟MAC北面",
+    "PM_E04": "PM_E04 E棟BF/ML盤",
+    "PM_E05": "PM_E05 E棟BF/MP1盤",
+    "PM_E06": "PM_E06 E棟BF/MR盤",
+    "PM_H102": "PM_H102 H1一舍B1F/MP盤220V",
+    "PM_H103": "PM_H103 H1一舍B1F/MP1盤220V",
+    "PM_H104": "PM_H104 H1棟MP3盤",
+    "PM_H105": "PM_H105 H1一舍B1F/ML盤120V/208V",
+    "PM_H106": "PM_H106 VCB6盤(O)",
+    "PM_H107": "PM_H107 VCB6盤(O棟)",
+    "PM_H201": "PM_H201 H2棟1F",
+    "PM_H601": "PM_H601 H6六舍B1F",
+    "PM_U01": "PM_U01 U棟優活館VCB-A",
+    "PM_U02": "PM_U02 U棟優活館MPA"
+  },
+  "rows": 10224
+}

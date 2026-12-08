@@ -26,6 +26,8 @@
 from __future__ import annotations
 
 import glob
+import json
+import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -36,6 +38,24 @@ from .meter_map import (BUILDING_METERS, E_SUBMETERS, EXPECTED_METERS, H6_SPLIT,
                         SYSTEM_METERS, TRAFO_LOAD, TRAFO_METERS)
 
 DATASET_DIR = Path(__file__).resolve().parent.parent / "dataset"
+# 精簡資料檔 (git 追蹤):原始 Excel 逐時讀值原封不動轉存 (tools/build_dataset.py);meta 記來源檔名與電錶欄名。
+# Excel 本身不進 git;CSV 不存在或設 BAYESGRID_FROM_EXCEL=1 時改讀原始 Excel。
+METERS_CSV = DATASET_DIR / "meters_hourly.csv"
+METERS_META = DATASET_DIR / "meters_hourly.meta.json"
+
+
+def _from_csv() -> bool:
+    return METERS_CSV.exists() and not os.environ.get("BAYESGRID_FROM_EXCEL")
+
+
+@lru_cache(maxsize=1)
+def dataset_meta() -> dict:
+    """{files: 原始 Excel 檔名, labels: 電錶代碼 → Excel 原始欄名}。"""
+    if _from_csv():
+        return json.loads(METERS_META.read_text(encoding="utf-8"))
+    files = sorted(glob.glob(str(DATASET_DIR / "*.xlsx")))
+    cols = pd.read_excel(files[0], nrows=0).columns[1:] if files else []
+    return {"files": [Path(f).name for f in files], "labels": {_code(c): str(c).strip() for c in cols}}
 CATCHUP_FACTOR = 2.5      # 斷線後首筆超過前 24h 平均幾倍 → 視為補傳累積
 ABSORBED_MAX_H = 2        # 無補傳的短斷線 (≤ 此時數) → 能量已含於鄰近讀值,守恆補值
 ABSORB_PAD_H = 3          # 守恆補值區段前後延伸時數
@@ -50,7 +70,14 @@ def _code(col: str) -> str:
 
 @lru_cache(maxsize=1)
 def read_raw() -> pd.DataFrame:
-    """合併所有 dataset/*.xlsx → 逐時 DataFrame (index=時間,columns=電錶代碼)。欄位不符即報錯。"""
+    """合併所有 dataset/*.xlsx → 逐時 DataFrame (index=時間,columns=電錶代碼)。欄位不符即報錯。
+    精簡資料檔 (meters_hourly.csv) 存在時直接讀它 (內容相同)。"""
+    if _from_csv():
+        df = pd.read_csv(METERS_CSV, parse_dates=["t"]).set_index("t")
+        missing = [m for m in EXPECTED_METERS if m not in df.columns]
+        if missing:
+            raise ValueError(f"{METERS_CSV.name} 缺少電錶欄位: {missing}")
+        return df[EXPECTED_METERS]
     files = sorted(glob.glob(str(DATASET_DIR / "*.xlsx")))
     if not files:
         raise FileNotFoundError(f"找不到南電錶 EMS 資料: {DATASET_DIR}")
@@ -75,7 +102,7 @@ def _clean() -> tuple[pd.DataFrame, dict]:
     full_idx = pd.date_range(raw.index.min(), raw.index.max(), freq="h")
     d = raw.reindex(full_idx).astype(float)
     rep: dict = {
-        "files": [Path(f).name for f in sorted(glob.glob(str(DATASET_DIR / "*.xlsx")))],
+        "files": dataset_meta()["files"],
         "start": str(full_idx[0]), "end": str(full_idx[-1]), "hours": len(full_idx),
         "missing_rows": int(raw.reindex(full_idx).isna().all(axis=1).sum()),
     }
@@ -273,9 +300,7 @@ def building_annual_kwh(end=None) -> tuple[dict[str, float], str, str]:
 @lru_cache(maxsize=1)
 def meter_labels() -> dict[str, str]:
     """電錶代碼 → Excel 原始欄名 (如 PM_E02 → 'PM_E02 E棟MAC南面')。"""
-    f = sorted(glob.glob(str(DATASET_DIR / "*.xlsx")))[0]
-    cols = pd.read_excel(f, nrows=0).columns[1:]
-    return {_code(c): str(c).strip() for c in cols}
+    return dict(dataset_meta()["labels"])
 
 
 def meter_table() -> list[dict]:

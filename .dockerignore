@@ -18,6 +18,11 @@ webapi/data/*.db
 .claude
 .vscode
 
+# 原始 Excel (後端讀 dataset/*.csv,與 Render 從 GitHub 建置一致)
+*.xlsx
+*.xls
+*.xlsm
+
 # Office 暫存鎖檔
 ~$*
 
