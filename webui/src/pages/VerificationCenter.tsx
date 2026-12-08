@@ -6,6 +6,7 @@ import {
   LIMITATIONS, MODEL_RECON, PROVENANCE, ROADMAP, TIERS, VERIFY,
   type Tier,
 } from "../lib/provenance";
+import SouthMeterMapping from "../components/SouthMeterMapping";
 
 const TIER_ORDER: Tier[] = ["measured", "model", "assumption", "placeholder"];
 const ROADMAP_COL = [
@@ -71,6 +72,9 @@ export default function VerificationCenter() {
           {MODEL_RECON.verifyNote}
         </div>
       </Card>
+
+      {/* 南電錶 單線圖 ⇄ EMS 電錶對應 */}
+      <SouthMeterMapping />
 
       <div style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr", gap: 10, alignItems: "start" }}>
         {/* 左:資料可信度分級 */}

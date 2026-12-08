@@ -23,37 +23,44 @@ const DATA_DEFAULT = dayjs("2023-06-08");
 export default function DemandManagement() {
   const [view, setView] = useState<string>("demand");
   const [contract, setContract] = useState<number>(3250);
-  const [available, setAvailable] = useState<boolean | null>(null);  // null=偵測中
-
-  // 共用:首次取後端預設契約容量,同時偵測本電網是否提供能源管理資料。
-  // 南電網 demand/eui/tariff 皆未備 → 後端回 404;若不在此攔截,各子視圖會把
-  // 「無此資料」誤當「載入中」而永久轉圈 (loading=false 但 data 仍 undefined)。
+  // 各功能是否可用 (null=偵測中)。南電錶:需量/電費需預測模型 (未備,404),用電強度為電錶實測 (可用)。
+  // 分開偵測,避免一項 404 讓整頁誤判不可用,或子視圖把「無此資料」誤當「載入中」而永久轉圈。
+  const [demandOk, setDemandOk] = useState<boolean | null>(null);
+  const [euiOk, setEuiOk] = useState<boolean | null>(null);
   useEffect(() => {
     let alive = true;
     api.demand()
-      .then((s) => { if (alive) { setContract(s.contract_capacity_kw); setAvailable(true); } })
-      .catch(() => { if (alive) setAvailable(false); });
+      .then((s) => { if (alive) { setContract(s.contract_capacity_kw); setDemandOk(true); } })
+      .catch(() => { if (alive) setDemandOk(false); });
+    api.eui().then(() => { if (alive) setEuiOk(true); }).catch(() => { if (alive) setEuiOk(false); });
     return () => { alive = false; };
   }, []);
 
-  if (available === null) return <Spin size="large" style={{ display: "block", marginTop: 120 }} />;
-  if (!available) return (
+  if (demandOk === null || euiOk === null) return <Spin size="large" style={{ display: "block", marginTop: 120 }} />;
+  if (!demandOk && !euiOk) return (
     <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center" }}>
       <Empty description={<span style={{ color: "#888", lineHeight: 1.7 }}>
         此電網尚未提供能源管理資料<br />
-        <span style={{ fontSize: 12, color: "#bbb" }}>需量／時間電價／用電強度 目前僅北電錶具備 EMS 實測</span>
+        <span style={{ fontSize: 12, color: "#bbb" }}>需量／時間電價／用電強度 需 EMS 實測資料</span>
       </span>} />
     </div>
   );
+  const views = [
+    ...(demandOk ? [{ label: "需量預警", value: "demand" }, { label: "契約最佳化", value: "optimize" }, { label: "時間電價電費", value: "bill" }] : []),
+    { label: "用電強度", value: "eui", disabled: !euiOk },
+  ];
+  const cur = demandOk ? view : "eui";
 
   return (
     <div style={{ height: "100%", display: "flex", flexDirection: "column", gap: 6 }}>
-      <Segmented size="small" value={view} onChange={(v) => setView(String(v))}
-        options={[{ label: "需量預警", value: "demand" }, { label: "契約最佳化", value: "optimize" }, { label: "時間電價電費", value: "bill" }, { label: "用電強度", value: "eui" }]} />
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <Segmented size="small" value={cur} onChange={(v) => setView(String(v))} options={views} />
+        {!demandOk && <span style={{ fontSize: 12, color: "#999" }}>此電網的需量預警／契約最佳化／電費試算需預測模型,開發中</span>}
+      </div>
       <div style={{ flex: 1, minHeight: 0 }}>
-        {view === "demand" ? <DemandView contract={contract} setContract={setContract} />
-          : view === "optimize" ? <OptimizeView contract={contract} setContract={setContract} />
-            : view === "bill" ? <BillView contract={contract} setContract={setContract} />
+        {cur === "demand" ? <DemandView contract={contract} setContract={setContract} />
+          : cur === "optimize" ? <OptimizeView contract={contract} setContract={setContract} />
+            : cur === "bill" ? <BillView contract={contract} setContract={setContract} />
               : <EnergyIntensity />}
       </div>
     </div>

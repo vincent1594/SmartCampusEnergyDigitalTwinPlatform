@@ -74,6 +74,7 @@ export interface TransformerDetail {
   connected_buildings: string[];
   total_connected_load_kw: number;
   load_ratio_percent: number | null;
+  meter_source?: string | null;        // 對應 EMS 電錶 (南電錶)
 }
 
 // 變壓器規格明細(原始銘牌/實測資料,供營繕組核對)
@@ -430,6 +431,8 @@ export interface EUIReport {
   total_floor_area_m2: number;
   benchmark: number;
   buildings: BuildingEUI[];
+  period?: string | null;        // 統計期間
+  method_note?: string | null;   // 計算方式說明
 }
 
 // ---------- 契約容量最佳化 (殺手功能) ----------
@@ -526,4 +529,23 @@ export interface MonthlyBill {
   overshoot_penalty: number;
   total: number;
   window_note: string;
+}
+
+// 單線圖 ⇄ EMS 電錶對應 (南電錶)
+export interface MeterMappingRow {
+  vcb: string; vcb_name: string; transformer: string; capacity_kva: number;
+  meters: string[]; method: "direct" | "split" | "scaled"; note: string;
+  excel_kw: number | null; base_kw: number; mean_kw: number; p95_kw: number; max_kw: number; coverage_pct: number;
+}
+export interface MeterReport {
+  base_timestamp: string;
+  rows: MeterMappingRow[];
+  quality: {
+    files: string[]; start: string; end: string; hours: number; h101_equals_sum9_pct: number;
+    outage_hours: number; absorbed_gaps: number; absorbed_hours: number; lost_gaps: number; lost_hours: number;
+    negatives: Record<string, number>; outliers: Record<string, number>; interpolated_hours: number; excluded_hours: number;
+    catchup_spread: { start: string; hours: number; catchup_kw: number }[];
+    absorbed_regions: { start: string; end: string; scale: number }[];
+    adjusted_day_count: number;
+  };
 }

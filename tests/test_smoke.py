@@ -51,7 +51,8 @@ def test_powerflow_sane(client, nid):
 # 基準值 (2026-11-16 本機實測)。刻意修改模型後數字合理變動 → 更新這裡即可。
 BASELINE = {
     "north": {"total_load_kw": 4220.1, "system_loss_kw": 62.0, "max_transformer_load_ratio_percent": 56.5},
-    "south": {"total_load_kw": 1653.0, "system_loss_kw": 19.5, "max_transformer_load_ratio_percent": 35.1},
+    # 南:2026-12-08 起改 EMS 電錶實測基準 (S3,全期系統尖峰 2022-09-15 19:00)
+    "south": {"total_load_kw": 1844.5, "system_loss_kw": 20.9, "max_transformer_load_ratio_percent": 42.6},
 }
 
 
@@ -79,3 +80,55 @@ def test_tree_analysis(client):
     assert r.status_code == 200
     assert client.get("/api/north/tree", params={"feeder": "XX"}).status_code == 400
     assert client.get("/api/south/tree").status_code == 404
+
+
+# ---------- 南電錶 單線圖 ⇄ EMS 電錶對應 ----------
+def test_south_meter_mapping_consistent():
+    """對應表與拓樸一致:每台變壓器恰有一組電錶、負載點名稱與 network_structure 相符。"""
+    from networks.south.data.meter_map import TRAFO_LOAD, TRAFO_METERS
+    from networks.south.data.network_structure import FEEDERS
+    topo = {tr["name"]: tr["loads"] for v in FEEDERS.values() for s in v.get("substations", []) for tr in s["transformers"]}
+    assert set(TRAFO_METERS) == set(topo) == set(TRAFO_LOAD)
+    for t, loads in topo.items():
+        assert loads == [TRAFO_LOAD[t]], t
+
+
+def test_south_meter_conservation():
+    """守恆:14 台加總 = 系統總量;E 棟 5 台 = E01;系統總量 = H101 − H201 (原始資料)。"""
+    import numpy as np
+    from networks.south.data import meter_loads as ml
+    from networks.south.data.meter_map import E_SUBMETERS, SYSTEM_METERS
+    tf, tot = ml.trafo_frame(), ml.system_total()
+    ok = tot.notna()
+    assert np.allclose(tf[ok].sum(axis=1), tot[ok])
+    sm = ml.smoothed_meters()
+    e = tf[list(E_SUBMETERS)].sum(axis=1)
+    m = sm["PM_E01"].notna() & e.notna()
+    assert np.allclose(e[m], sm["PM_E01"][m])
+    raw = ml.read_raw()
+    assert np.allclose(raw["PM_H101"] - raw["PM_H201"], raw[SYSTEM_METERS].sum(axis=1), atol=0.6)
+    # 清洗與平滑後總能量與原始相差 < 3% (守恆補值/補傳攤回不應憑空增減能量)
+    assert abs(tot.sum() / raw[SYSTEM_METERS].sum().sum() - 1) < 0.03
+
+
+def test_south_meter_api(client):
+    r = client.get("/api/south/assets/meters")
+    assert r.status_code == 200, r.text[:300]
+    j = r.json()
+    assert len(j["rows"]) == 14
+    assert sum(x["base_kw"] for x in j["rows"]) == pytest.approx(BASELINE["south"]["total_load_kw"], rel=0.001)
+    assert client.get("/api/north/assets/meters").status_code == 404
+
+
+@pytest.mark.parametrize("nid", NETWORK_IDS)
+def test_day_curve(client, nid):
+    r = client.get(f"/api/{nid}/scenario/forecast-day")
+    assert r.status_code == 200, r.text[:300]
+    j = r.json()
+    assert len(j["snapshots"]) == 24 and 0 <= j["peak_hour"] <= 23
+
+
+def test_south_eui_measured(client):
+    j = client.get("/api/south/eui").json()
+    assert j["period"] and {b["letter"] for b in j["buildings"]} == {"E", "H1", "H2", "H6", "U", "O"}
+    assert 6.0e6 < j["campus_annual_kwh"] < 7.5e6

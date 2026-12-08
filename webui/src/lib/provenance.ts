@@ -39,13 +39,15 @@ export const PROVENANCE: ProvenanceItem[] = [
   { feature: "汰換風險權重", tier: "assumption", source: "工程判斷(屆齡.40/負載.25/溫度.20/效率.15)", note: "相對排序,非絕對壽命", page: "設備查詢 · 汰換優先序" },
   { feature: "饋線長度 / R / X", tier: "assumption", source: "長度推估(×1.2 經驗係數)、R/X = 線徑單位阻抗 × 長度", note: "實際佈線長度未量測;影響潮流壓降/損耗精度,設備查詢已標「估」", page: "設備查詢 · 饋線" },
   { feature: "微電網運轉狀態(儲能待機、發電機備用)", tier: "assumption", source: "基準情境假設", note: "尚未接 EMS 即時 SOC/充放電;太陽能出力 = kWp × 日照係數(基準為實測淨值,係數 0)", page: "校園總覽" },
-  { feature: "各棟年用電量", tier: "assumption", source: "現況負載占比 × 全校年預測", note: "近似分配,非各棟獨立電錶", page: "用電強度" },
+  { feature: "各棟年用電量(北電錶)", tier: "assumption", source: "現況負載占比 × 全校年預測", note: "近似分配,非各棟獨立電錶", page: "用電強度" },
   { feature: "汰換投資回收(成本/年省/回收年限)", tier: "assumption", source: "標準變壓器損耗模型 + 換新單價假設", note: "節能用銘牌典型損耗(非 spec.efficiency,其值域不合理);單價/電價前端可編輯", page: "設備查詢 · 汰換投資回收" },
   { feature: "規劃新增建物模擬", tier: "assumption", source: "接法 A:自受電匯流排新拉獨立饋線;電纜線徑預設 60mm²", note: "疊入 pandapower 重跑潮流 + 額定護欄(過載/低壓);連接方式與線徑為規劃假設,可再細化", page: "規劃模擬" },
 
+  { feature: "南電錶區域(潮流) · 各變壓器負載", tier: "measured", source: "EMS 電錶逐時實測 2022/08–2023/09(14 個月、17 支電錶)", note: "單線圖⇄電錶對應見本頁「南電錶 電錶對應」;六舍 4 台共用一支總表依比例拆、E 棟 E01 殘差比例分攤;基準 = 全期系統尖峰(清洗+抖動平滑)", page: "校園總覽(南)" },
+  { feature: "南電錶日負載曲線 / 各棟年用電量(EUI)", tier: "measured", source: "EMS 電錶逐時實測(各棟獨立電錶,最近 12 個完整月)", note: "EUI 不經負載占比近似;H2 棟以 MP3 盤(H104)計", page: "校園總覽(南) · 用電強度" },
+
   // 🔴 示範·未接
   { feature: "告警紀錄", tier: "placeholder", source: "示範情境(連動真實負載觸發)", note: "用以演示告警邏輯;尚未接即時告警源 / 歷史告警庫", page: "告警紀錄" },
-  { feature: "南電錶區域(潮流)", tier: "assumption", source: "networks/south 拓樸已建(6 VCB / 14 台 / 11,000 kVA)", note: "已初步建模、開發中未校正;負載尚未對真實資料,南區負載率/電壓僅供參考。北+南合計 51 台,近全校 Excel 52 台", page: "校園總覽(南)" },
 ];
 
 export const LIMITATIONS: string[] = [
@@ -70,7 +72,7 @@ export const MODEL_RECON: {
   verifyNote: string;
 } = {
   summary:
-    "潮流模型(pandapower)的拓樸/容量是手刻定義,Excel 規格表是另一份獨立來源。北電錶區已校正;南電錶區已建模但開發中、負載尚未校正。北+南合計 51 台 / 33,000 kVA,與 Excel 52 台 / 34,250 kVA 僅差 1 台(北電 N 棟少計);各區負載率/電壓仍以各自電錶區解讀。",
+    "潮流模型(pandapower)的拓樸/容量是手刻定義,Excel 規格表是另一份獨立來源。北電錶區已校正;南電錶區已建模,負載已接 EMS 電錶實測。北+南合計 51 台 / 33,000 kVA,與 Excel 52 台 / 34,250 kVA 僅差 1 台(北電 N 棟少計);各區負載率/電壓仍以各自電錶區解讀。",
   rows: [
     { label: "變壓器台數", model: "51 台(北37+南14,另北2停用)", excel: "52 台", gap: true },
     { label: "裝置總容量", model: "33,000 kVA", excel: "34,250 kVA", gap: true },
@@ -79,10 +81,10 @@ export const MODEL_RECON: {
   ],
   missing: [
     { name: "N 棟(北電)", detail: "Excel 2 台、模型 1 台;北電少計 1 台(~1,250 kVA),待補容量/接線" },
-    { name: "E/H6/H1/H2/O/U(南電)", detail: "原未建模,現已在南電錶模型(6 VCB / 14 台 / 11,000 kVA,開發中未校正)" },
+    { name: "E/H6/H1/H2/O/U(南電)", detail: "原未建模,現已在南電錶模型(6 VCB / 14 台 / 11,000 kVA,負載為 EMS 電錶實測)" },
   ],
   verifyNote:
-    "E/H6/H1/H2/O/U 已確認屬南電錶並完成建模(開發中未校正);剩北電 N 棟 Excel 2 台 vs 模型 1 台待補(需 Excel/單線圖的容量與接線)。南電錶負載尚未對真實資料校正,南區負載率/電壓僅供參考。",
+    "E/H6/H1/H2/O/U 已確認屬南電錶並完成建模(負載為 EMS 電錶實測);剩北電 N 棟 Excel 2 台 vs 模型 1 台待補(需 Excel/單線圖的容量與接線)。南電錶負載已改為 EMS 電錶實測(對應表見下方)。",
 };
 
 export interface VerifyItem { item: string; done: boolean; owner: string; impact: string; }
@@ -97,7 +99,10 @@ export const VERIFY: VerifyItem[] = [
   { item: "是否功因不足被罰", done: false, owner: "營繕組", impact: "決定是否新增功因防線" },
   { item: "E圖書資訊館 / H1·H6 宿舍等屬南電錶 → 已確認並完成建模", done: true, owner: "營繕組", impact: "南電錶拓樸/容量已入模型(14台/11,000kVA)" },
   { item: "北電 N 棟第 2 台變壓器(Excel 2 / 模型 1)補建", done: false, owner: "營繕組 / 單線圖", impact: "補上後北+南 = 52 台,與 Excel 完全對齊" },
-  { item: "南電錶逐時負載 / 校正(拓樸已建,待對真實資料)", done: false, owner: "營繕組", impact: "南區負載率/電壓才可信,達成全校可用覆蓋" },
+  { item: "南電錶逐時負載 / 校正 → 已接 EMS 電錶實測(單線圖⇄電錶對應已建)", done: true, owner: "營繕組", impact: "南區負載率/電壓改為實測基準" },
+  { item: "南電錶:六舍 4 台變壓器各自負載(目前 1 支總表依 Excel 比例拆)", done: false, owner: "營繕組", impact: "六舍各台負載率才精確" },
+  { item: "南電錶:E 棟 E01 與分表差約 14 kW 的未設分表迴路屬哪台變壓器", done: false, owner: "營繕組 / 單線圖", impact: "目前依比例分攤到 5 台" },
+  { item: "南電錶:H2 棟 EUI 偏高(187)— MP3 盤是否還供 H2 以外負載", done: false, owner: "營繕組", impact: "確認 H2 棟用電量與 EUI" },
 ];
 
 export interface RoadmapItem { title: string; status: "done" | "doing" | "planned"; note?: string; }
@@ -118,7 +123,8 @@ export const ROADMAP: RoadmapItem[] = [
   { title: "登入權限(展示版,兩組帳號)", status: "done", note: "管理者 admin / 總務處使用者 ga;前端驗證,非真實安全" },
   { title: "擴充 EMS 月份(9–10月總量 / 7–8月暑假)", status: "planned", note: "9–10 僅總量需另建總量模型;補暑假才能預測整年" },
   { title: "功因罰款防線", status: "planned" },
-  { title: "南電錶建模(全校覆蓋)", status: "done", note: "拓樸已建 6 VCB / 14 台 / 11,000 kVA;負載待對 EMS 實測校正" },
+  { title: "南電錶建模(全校覆蓋)", status: "done", note: "拓樸 6 VCB / 14 台 / 11,000 kVA;負載已接 EMS 電錶實測(14 個月)" },
+  { title: "南電錶:需量預警 / 電費 / 決策樹分析", status: "planned", note: "需另建南電錶預測模型;決策樹可用整學年資料" },
   { title: "即時 EMS 串接", status: "planned" },
   { title: "告警 LINE 推播", status: "planned" },
   { title: "V2 太陽能 + 儲能(綠能管理)", status: "planned" },

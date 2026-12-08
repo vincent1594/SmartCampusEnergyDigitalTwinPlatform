@@ -478,6 +478,7 @@ export default function FocusPanel({ buildings, trafos, dash, overview, onPickOv
           ["所屬饋線", tr.feeder_id ? <a onClick={() => setFocus({ kind: "feeder", id: tr.feeder_id!, label: tr.feeder_name ?? tr.feeder_id! })}>{tr.feeder_name}</a> : <Tag>開關耦合</Tag>],
           ["所屬 VCB", tr.vcb_name],
           ["連接負載點", `${tr.connected_building_count} 個`],
+          ...(tr.meter_source ? [["對應電錶", <span style={{ fontSize: "var(--fp-small)" }}>{tr.meter_source}</span>] as [string, ReactNode]] : []),
           ...(trDers.length > 0 ? [["微電網", (
             <Space size={[4, 4]} wrap>
               {trDers.map((d) => {

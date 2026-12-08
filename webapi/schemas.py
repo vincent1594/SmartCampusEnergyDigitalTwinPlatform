@@ -172,6 +172,7 @@ class TransformerDetail(BaseModel):
     connected_buildings: list[str]
     total_connected_load_kw: float
     load_ratio_percent: Optional[float] = None
+    meter_source: Optional[str] = None     # 對應 EMS 電錶 (有逐台電錶對應的電網,如南電錶)
 
 
 class VcbDetail(BaseModel):
@@ -333,6 +334,8 @@ class EUIReport(BaseModel):
     total_floor_area_m2: float
     benchmark: float              # 參考基準 kWh/m²·年(全國大專參考,可校正)
     buildings: list[BuildingEUI]  # 依 EUI 降冪
+    period: Optional[str] = None  # 統計期間說明 (如「2022-10-01 ~ 2023-09-30」)
+    method_note: Optional[str] = None  # 計算方式說明 (前端顯示於頁尾)
 
 
 # ---------- 設備汰換風險排序 (營繕組資本門) ----------
@@ -658,3 +661,26 @@ class MonthlyBill(BaseModel):
     overshoot_penalty: float              # 超約罰款 (2/3 倍級距)
     total: float                          # 月電費合計
     window_note: str
+
+
+# ---------- 單線圖 ⇄ EMS 電錶對應 (南電錶) ----------
+class MeterMappingRow(BaseModel):
+    vcb: str
+    vcb_name: str
+    transformer: str
+    capacity_kva: float
+    meters: list[str]              # Excel 原始欄名
+    method: str                    # direct / split / scaled
+    note: str
+    excel_kw: Optional[float] = None   # 各站變壓器規格容量資料.xlsx 平均負載
+    base_kw: float                 # 平台基準時刻 (全期系統尖峰) 實測
+    mean_kw: float
+    p95_kw: float
+    max_kw: float
+    coverage_pct: float
+
+
+class MeterReport(BaseModel):
+    base_timestamp: str
+    rows: list[MeterMappingRow]
+    quality: dict

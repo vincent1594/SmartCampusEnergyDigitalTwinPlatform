@@ -97,30 +97,21 @@ def run_forecast(timestamp: str, pv_factor: float = 0.8) -> ScenarioComparison:
     return ScenarioComparison(base=base_result, scenario=_forecast_cache[ck])  # type: ignore[arg-type]
 
 
-def _peak_day_date() -> str:
-    """EMS 全期(各饋線實測)總負載最高的那一天 → 'YYYY-MM-DD'。"""
-    import pandas as _pd
-    import networks.north.data.ems_loads as _e
-    t = _e.read_feeder_ems_all().copy()
-    fc = [f"VCB{i}" for i in range(1, 12)]            # 排除 VCB12 電容
-    t["__tot"] = t[fc].sum(axis=1)
-    return _pd.Timestamp(t.loc[t["__tot"].idxmax(), "dt"]).strftime("%Y-%m-%d")
-
-
 def run_forecast_day(date: str | None = None, pv_factor: float | None = None) -> dict:
-    """校園總攬日曲線:預設取「歷史尖峰最高日」(EMS 全期總負載最高那天)的 24h 實測重算。
+    """校園總攬日曲線:預設取作用中電網 provider 的「歷史尖峰日」,以 24h 實測重算。
+    北:EMS 饋線實測;南:EMS 電錶實測 (對應見 networks/south/data/meter_map.py)。
     回傳 {date, peak_hour, snapshots};pv_factor 未指定時 = 0(用實測淨值)。"""
-    from networks.north.data.ems_loads import compute_ems_loads
-    date = date or _peak_day_date()
-    pvf = 0.0 if pv_factor is None else pv_factor
     base = state.get_base()
+    provider = base.provider
+    date = date or provider.peak_day()
+    pvf = 0.0 if pv_factor is None else pv_factor
     idx = base.index
     snaps = []
     for h in range(24):
-        ck = f"emsday|{date}|{h}|{pvf}"
+        ck = f"{base.network_id}|day|{date}|{h}|{pvf}"
         if ck not in _forecast_cache:
-            # 不重建網路:deepcopy base net,只改各負載點 kW(EMS 該時刻),再解潮流 → 快很多
-            loads = compute_ems_loads(f"{date} {h:02d}:00", pvf)   # {load_name: kw}
+            # 不重建網路:deepcopy base net,只改各負載點 kW(實測該時刻),再解潮流 → 快很多
+            loads = provider.loads_at(f"{date} {h:02d}:00", pvf)   # {load_name: kw}
             net = copy.deepcopy(base.net)
             for ln, kw in loads.items():
                 li = idx.load_by_name.get(ln)
