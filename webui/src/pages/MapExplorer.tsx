@@ -60,7 +60,6 @@ export default function MapExplorer() {
   const { focus, setFocus } = useFocus();
   const { scenario: rawScenario, scenarioKind: rawKind, scenarioNet, setScenario } = useActiveScenario();
   const { dark } = useTheme();
-  const [mode, setMode] = useState<"supply" | "impact">("supply");
   const [centerView, setCenterView] = useState<"map" | "single" | "bus">("map");
   const [dash, setDash] = useState<DashboardSummary>();
   const [pf, setPf] = useState<PowerFlowResult>();
@@ -80,14 +79,15 @@ export default function MapExplorer() {
   // 分別連動:情境僅在其所屬電網生效;跨網檢視時視為現況,避免北電網的模擬套到南電網總覽(切回原網即重現)。
   const scenario = rawScenario && scenarioNet === currentNet ? rawScenario : null;
   // 地圖恆顯示南北所有建物;點他系統建物即自動切到該系統。ovData = 各系統 base 潮流(供「非作用中」系統著色)。
-  const [ovData, setOvData] = useState<Record<string, { buildings: BuildingSummary[]; pf: PowerFlowResult }>>({});
+  // trafos:右欄「校園供電總覽」合計南北兩系統用。
+  const [ovData, setOvData] = useState<Record<string, { buildings: BuildingSummary[]; pf: PowerFlowResult; trafos: TransformerDetail[] }>>({});
   useEffect(() => { api.networks().then(setNetworks).catch(() => undefined); }, []);
 
   useEffect(() => {
     let alive = true;
     const ids = networks.length ? networks.map((n) => n.id) : ["north", "south"];
     Promise.all(ids.map(async (id) => [id, {
-      buildings: await api.buildingsOf(id), pf: await api.powerflowOf(id),
+      buildings: await api.buildingsOf(id), pf: await api.powerflowOf(id), trafos: await api.transformersOf(id),
     }] as const))
       .then((entries) => { if (alive) setOvData(Object.fromEntries(entries)); })
       .catch(() => { /* 抓取失敗 → 維持空,地圖退化為只顯示作用中系統 */ });
@@ -209,13 +209,21 @@ export default function MapExplorer() {
     return { allMarkers: out, repByLetterAll: rep, activeLetters: active };
   }, [ovData, networks, currentNet, loadedNet, scenario, pf]);
 
-  // 點建物 → 依字母判斷所屬系統。他系統:自動切過去並聚焦該建物;同系統:沿用原本 supply/impact 行為。
+  // 右欄「校園供電總覽」= 南北兩系統合計 (ovData 為各系統 base 資料)
+  const overview = useMemo(() => (networks.length ? networks.map((n) => n.id) : Object.keys(ovData))
+    .filter((net) => ovData[net]).map((net) => ({ net, buildings: ovData[net].buildings, trafos: ovData[net].trafos })), [networks, ovData]);
+  // 總覽點到他系統的設備/建物 → 先切換電網再聚焦 (切換不刷頁)
+  const pickOverview = (net: string, f: NonNullable<typeof focus>) => {
+    if (net !== currentNet) { setNetwork(net); setCurrentNet(net); }
+    setFocus(f);
+  };
+
+  // 點建物 → 依字母判斷所屬系統。他系統:自動切過去並聚焦該建物;同系統:直接聚焦。
   const onMapSelectAny = (letter: string) => {
     const targetNet = netOfLetter(letter);
     if (targetNet === currentNet) { onMapSelect(letter); return; }
     // 切到他系統:該網資料為非同步載入,此刻 vcbOfLetter 等仍是舊網、解不出新網 VCB。
     // 故記下待處理字母,待資料就緒(loadedNet 追上 currentNet)再走 onMapSelect,行為與同網一致、
-    // 且自動尊重 supply/impact 模式(修正:看停電影響下跨電網點建物要點兩次才變紅)。
     setNetwork(targetNet); setCurrentNet(targetNet); setPendingSelect(letter);
   };
 
@@ -273,12 +281,10 @@ export default function MapExplorer() {
     const rep = repLoadByLetter.get(letter);
     // 純受電站(北 X,本身非負載建物)→ 聚焦受電站、整個系統亮起;受電站兼建物(南 H1)→ 照常顯示建物卡片
     if (letter === srcLetter && !rep) { setFocus({ kind: "source", id: SOURCE_KEY, label: `受電站(${srcLetter}棟)` }); return; }
-    if (mode === "supply") { if (rep) setFocus({ kind: "building", id: rep, label: `${letter}棟` }); }
-    else { const v = vcbOfLetter.get(letter); if (v) setFocus({ kind: "vcb", id: v, label: trafos.find((t) => t.vcb_id === v)?.vcb_name ?? v }); }
+    if (rep) setFocus({ kind: "building", id: rep, label: `${letter}棟` });
   };
 
   // 跨電網待處理選取:待新網資料就緒(loadedNet 追上 currentNet,vcbOfLetter 已重算)再套用,
-  // 此時 onMapSelect 才解得出該建物的 VCB → 停電影響一次點擊即變紅。
   useEffect(() => {
     if (pendingSelect && loadedNet === currentNet) {
       onMapSelect(pendingSelect);
@@ -405,10 +411,6 @@ export default function MapExplorer() {
                   : null)
               : scenario && <Tag color="orange">模擬情境 <a onClick={() => setScenario(null)}>還原現況</a></Tag>}</span>
           <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            {!editing && centerView === "map" && (
-              <Segmented size="small" value={mode} onChange={(v) => setMode(v as "supply" | "impact")}
-                options={[{ label: "查供電路徑", value: "supply" }, { label: "看停電影響", value: "impact" }]} />
-            )}
             {!editing && (
               <Segmented size="small" value={centerView} onChange={(v) => setCenterView(v as "map" | "single" | "bus")}
                 options={[{ label: "地圖", value: "map" }, { label: "單線圖", value: "single" }, { label: "母線潮流", value: "bus" }]} />
@@ -453,7 +455,7 @@ export default function MapExplorer() {
 
       {/* 右:焦點面板 */}
       <Card data-focus-keep size="small" title={<span className="cmd-accentbar">焦點詳情</span>} style={{ height: "100%", overflow: "hidden", borderRadius: 12, border: "1px solid #eef1f5", boxShadow: "0 1px 4px rgba(20,40,80,.05)" }} styles={{ body: { overflow: "auto", height: "calc(100% - 39px)" } }}>
-        <FocusPanel buildings={buildings} trafos={trafos} dash={dash} />
+        <FocusPanel buildings={buildings} trafos={trafos} dash={dash} overview={overview} onPickOverview={pickOverview} />
       </Card>
       </div>
     </div>

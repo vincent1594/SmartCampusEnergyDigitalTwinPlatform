@@ -20,7 +20,7 @@ export interface ProvenanceItem {
 
 export const PROVENANCE: ProvenanceItem[] = [
   // 🟢 實測
-  { feature: "逐時負載(11 饋線)", tier: "measured", source: "校內 EMS 北電錶實測 2023/03–06(各饋線)、9–10(僅總量)", note: "歷史趨勢、契約尖峰錨點、預測訓練皆源此;各饋線約 4 個月,缺 7–8 月暑假與整年", page: "歷史趨勢" },
+  { feature: "逐時負載(11 饋線)", tier: "measured", source: "校內 EMS 北電錶實測 2023/03–06(各饋線)、9–10(僅總量)", note: "決策樹分析、契約尖峰錨點、預測訓練皆源此;各饋線約 4 個月,缺 7–8 月暑假與整年", page: "決策樹分析" },
   { feature: "變壓器銘牌規格", tier: "measured", source: "各站變壓器規格容量表 (Excel)", note: "設備查詢「規格明細」忠實呈現,不對應潮流模型", page: "設備查詢" },
   { feature: "樓地板面積", tier: "measured", source: "112 年校舍統計表", note: "建築查詢 / EUI 分母", page: "設備查詢 · 用電強度" },
   { feature: "契約容量 3,250 kW", tier: "measured", source: "營繕組確認", note: "北電錶經常契約;影響全部需量/罰款計算", page: "能源管理" },
