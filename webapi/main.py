@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
+from functools import lru_cache
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -84,6 +86,24 @@ def list_networks():
 
 
 _campus_day_cache: dict = {}
+
+
+@app.get("/api/measurements/quality", tags=["networks"])
+def measurements_quality():
+    """EMS 逐時量測資料品質 (長格式檔的品質旗標統計):南北各自期間、筆數、各旗標筆數與有問題的電錶。"""
+    return _measurement_quality()
+
+
+@lru_cache(maxsize=1)
+def _measurement_quality() -> dict:
+    from networks import measurements as M
+    from networks.north.data import ems_loads as n
+    from networks.south.data import meter_loads as s
+    out = {}
+    for net, path, meters_csv in (("north", n.EMS_CSV, n.METERS_CSV), ("south", s.METERS_CSV, s.METER_LIST)):
+        meters = M.read_meters(meters_csv)
+        out[net] = M.quality_summary(M.read_long(path, meters), meters)
+    return out
 
 
 @app.get("/api/assumptions", tags=["networks"])

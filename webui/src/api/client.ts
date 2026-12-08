@@ -91,6 +91,12 @@ async function put<T>(path: string, payload: unknown): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+export interface MeasurementQuality {
+  start: string; end: string; hours: number; gap_hours: number; meters: number; readings: number;
+  flags: Record<string, number>; ok_pct: number; events: Record<string, number>;
+  issues: { meter_id: string; role: string; note: string; flags: Record<string, number>; ok_pct: number }[];
+}
+
 export const api = {
   // 可切換的電網清單 (全域;供南/北切換器)
   networks: () => get<{ id: string; name: string }[]>("/api/networks"),
@@ -143,6 +149,8 @@ export const api = {
   },
   forecastDayDates: () => get<DayOptions>(napi("/scenario/forecast-day/dates")),
   // 全校日曲線:兩網共同日子 + 合計尖峰;default = 全校合計尖峰日 (全校總覽的固定基準,與目前電網無關)
+  // EMS 逐時量測品質 (長格式檔的品質旗標統計)
+  measurementQuality: () => get<Record<string, MeasurementQuality>>("/api/measurements/quality"),
   campusDayCurve: () => get<{ default: string; days: DayOption[]; networks: string[] }>("/api/campus/day-curve"),
   forecastDayDatesOf: (net: string) => get<DayOptions>(`/api/${net}/scenario/forecast-day/dates`),
   // 指定電網某日 24h 快照 (全校雙曲線用);北網且為靜態檔那天 → 用靜態檔 (瞬間)

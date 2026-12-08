@@ -16,6 +16,7 @@ SmartCampusEnergyDigitalTwinPlatform/
 ├── networks/                  # ⚡ 電網模型 (每網一個獨立套件,單一來源)
 │   ├── registry.py            # 電網註冊表:webapi 依 network_id 取 provider
 │   ├── asset_register.py      # 設備主檔 CSV 共用載入器 + 一致性檢查 (南北共用)
+│   ├── measurements.py        # 逐時量測長格式 (time|meter_id|kw|quality) 讀寫 + 品質旗標規則 (南北共用)
 │   ├── north/                 # 北電錶 (X棟受電,12 VCB)
 │   │   ├── provider.py        # 對外介面:FEEDERS / build_net() / run_power_flow()
 │   │   ├── assets/            # 🗂️ 設備主檔 CSV (饋線/變電站/變壓器/負載/電容/建物/微電網,可用 Excel 編輯;欄位說明見 assets/README.md)
@@ -29,13 +30,13 @@ SmartCampusEnergyDigitalTwinPlatform/
 │   │   │   └── area_loads.py (樓地板面積/負載點→建物)  pv.py  academic_calendar.py
 │   │   ├── models/            # 🔨 建模層:network_builder.py + XGBoost 模型 (*.pkl)
 │   │   ├── analysis/          # 📈 分析層:power_flow (潮流) / xgb_forecast (饋線負載預測)
-│   │   └── dataset/           # ems_feeders_hourly.csv (+ .meta.json):EMS 各饋線逐時原始值 (2023/03–06)
+│   │   └── dataset/           # readings_hourly.csv (+ .meta.json):EMS 總盤 + 各饋線逐時原始值,長格式含品質旗標 (2023/03–06)
 │   └── south/                 # 南電錶 (H1 MVCB 受電,6 VCB / 14 台變壓器)
 │       ├── provider.py  models/  analysis/
 │       ├── assets/            # 🗂️ 設備主檔 + 電錶對應 CSV (meters / trafo_meters;欄位說明見 assets/README.md)
 │       ├── data/meter_map.py  # 單線圖 ⇄ EMS 電錶對應 (由 assets/meters.csv、trafo_meters.csv 載入)
 │       ├── data/meter_loads.py # 電錶讀取 + 清洗 (斷線/補傳/離群/H201 離線暫代) + 抖動平滑
-│       └── dataset/           # meters_hourly.csv (+ .meta.json):17 支電錶逐時原始值 (2022/08–2023/09)
+│       └── dataset/           # readings_hourly.csv (+ .meta.json):17 支電錶逐時原始值,長格式含品質旗標 (2022/08–2023/09)
 │
 ├── webapi/                    # 🌐 數位孿生平台 — FastAPI 後端 (包覆上述電網模型)
 │   ├── main.py  config.py  state.py  engine.py  db.py
@@ -148,12 +149,16 @@ Q_i = P_i × tan(arccos(pf_i))                         ← pf 為各台運轉功
 |---|---|---|
 | 原始資料 | EMS 匯出 11203-04、11205-06(北)各 VCB 饋線逐時 | EMS 匯出 7 檔(11108–11209),17 支電錶逐時 |
 | 期間 | 2023/03/01–06/30(2,928 小時,無缺漏) | 2022/08/01–2023/09/30(10,224 小時) |
-| 版控檔 | `networks/north/dataset/ems_feeders_hourly.csv` | `networks/south/dataset/meters_hourly.csv` |
+| 版控檔 | `networks/north/dataset/readings_hourly.csv` | `networks/south/dataset/readings_hourly.csv` |
+| 電錶清單 | `networks/north/assets/meters.csv`(總盤 + VCB1–12) | `networks/south/assets/meters.csv`(17 支) |
 | 清洗 | 無需(無缺漏/停擺/負值) | 全表停擺 161h(補傳累積值攤回、短斷線守恆補值)、離群→缺值、≤3h 內插;經修正的 104 天不參與尖峰挑選 |
 | 電錶層級 | 饋線 VCB1–11 直接對應(VCB12 為電容) | H101 為虛擬總表不用;**H104(MP3)讀值 ≈ MP1 不可用**;H2 用 H201,其離線 1,593h 以 H104−H103 暫代 |
 | 平滑 | 抄表時點抖動(相鄰小時一高一低)→ [¼,½,¼] 中心加權,總能量守恆;北尖峰原始 4,220 → 平滑 3,512 kW | 同左 |
 
-- **原始 Excel 不進 git**(`.gitignore` 已排除 `*.xlsx` / `*.xls`)。後端讀精簡資料檔 `dataset/*.csv`(原始讀值原封不動,清洗與平滑仍在程式中進行)。
+- **原始 Excel 不進 git**(`.gitignore` 已排除 `*.xlsx` / `*.xls`)。後端讀精簡資料檔 `dataset/readings_hourly.csv`(原始讀值原封不動,清洗與平滑仍在程式中進行)。
+- **長格式**:每列一筆讀值 `time,meter_id,kw,quality`,可直接匯入資料庫(如 TimescaleDB)。`meter_id` 須登錄於該網路 `assets/meters.csv`;
+  `quality` 由 `networks/measurements.py` 依規則自動判定(`ok` / `missing` 缺值 / `negative` 負值 / `outage` 全表斷線 / `catchup` 斷線後補傳累積 /
+  `outlier` 離群 / `stuck_zero` 非斷線連續為 0 超過 24h),**只標示、不改值**;測試會重算旗標確認未被手改。統計見驗證中心「量測資料品質」與 `GET /api/measurements/quality`。
 - 拿到新的 EMS Excel 時:放進 `networks/<north|south>/dataset/` → `python tools/build_dataset.py`(轉檔後自動讀回與 Excel 逐值比對)→ 提交 CSV。
 - 設 `BAYESGRID_FROM_EXCEL=1` 可強制改讀原始 Excel(除錯用)。
 
