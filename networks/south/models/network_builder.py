@@ -29,9 +29,9 @@ def build_network_s1_baseline():
     logger.info("開始構建 南電錶 11.4kV PandaPower 網路")
     logger.info("=" * 70)
 
-    # 負載基礎:EMS 電錶實測 (全期系統尖峰時刻);pf 沿用 load_data 實測補償後 pf
-    from networks.south.data.meter_loads import loads_at, peak_timestamp
-    ts = peak_timestamp()
+    # 負載基礎:EMS 電錶實測 (平台基準時刻 = 全校合計尖峰);pf 沿用 load_data 實測補償後 pf
+    from networks.south.data.meter_loads import base_timestamp, loads_at
+    ts = base_timestamp()
     measured = loads_at(ts)
     logger.info(f"負載基礎: EMS 電錶實測 @ {ts:%Y-%m-%d %H:%M},合計 {sum(measured.values()):.1f} kW")
     load_scale = 1.0   # 實測值不縮放

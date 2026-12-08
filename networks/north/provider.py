@@ -38,13 +38,9 @@ def load_basis() -> str:
 
 
 def peak_day() -> str:
-    """日負載曲線預設日 = EMS 全期(各饋線實測)總負載最高的那一天。"""
-    import pandas as pd
-    from networks.north.data.ems_loads import read_feeder_ems_all
-    t = read_feeder_ems_all().copy()
-    fc = [f"VCB{i}" for i in range(1, 12)]            # 排除 VCB12 電容
-    t["__tot"] = t[fc].sum(axis=1)
-    return pd.Timestamp(t.loc[t["__tot"].idxmax(), "dt"]).strftime("%Y-%m-%d")
+    """日負載曲線預設日 = 平台基準日 (全校合計尖峰,networks/campus.py)。"""
+    from networks.campus import CAMPUS_BASE_DAY
+    return CAMPUS_BASE_DAY
 
 
 def loads_at(timestamp: str, pv_factor: float = 0.0) -> dict[str, float]:

@@ -29,7 +29,7 @@ export const PROVENANCE: ProvenanceItem[] = [
   { feature: "電網拓樸(線徑/容量/VCB 接線)", tier: "measured", source: "校內單線圖 / 設備清冊", note: "pandapower 建模基礎(饋線長度除外,見下方)", page: "校園總覽 · 設備查詢" },
 
   // 🔵 模型推算
-  { feature: "電壓 / 負載率 / 系統損耗 / 市電進線", tier: "model", source: "pandapower Newton-Raphson 潮流", note: "基準=EMS 實測尖峰日 2023/06/08 14:00(全期最高負載日,3,512kW;已做抄表抖動平滑,原始逐時 4,220 為抖動高點);校園總覽可拖曳日曲線看各時段,規劃模擬另做 what-if(含地圖新增建物疊入潮流)", page: "校園總覽 · 規劃模擬" },
+  { feature: "電壓 / 負載率 / 系統損耗 / 市電進線", tier: "model", source: "pandapower Newton-Raphson 潮流", note: "基準=全校合計尖峰 2023/05/30 14:00(南北共用同一時刻,北 3,486 + 南 1,544 ≈ 5,030kW;北單網尖峰為 2023/06/08 3,512kW;已做抄表抖動平滑);校園總覽可拖曳日曲線看各時段,規劃模擬另做 what-if(含地圖新增建物疊入潮流)", page: "校園總覽 · 規劃模擬" },
   { feature: "北電錶各台變壓器負載", tier: "model", source: "EMS 饋線實測 × 拆分比例(北電錶無逐台電錶)", note: "直接實測 3 台(P、C/D、J,饋線上只有一台);VCB3 依各棟實測比例拆 8 台;其餘 26 台依容量比例拆屬估算。饋線總量為實測。對應表見本頁「北電錶 饋線電錶對應」", page: "校園總覽 · 設備查詢" },
   { feature: "逐時負載預測", tier: "model", source: "XGBoost(11 饋線各一模型)", note: "需量預測加學期行事曆+近期負載(lag)特徵 → 逐週不同、含假日(3–5月訓/6月驗,MAPE~20%);電費 / EUI 年用電 / 模擬時點用純時間版", page: "能源管理 · 規劃模擬" },
 
@@ -128,8 +128,8 @@ export const ROADMAP: RoadmapItem[] = [
   { title: "用電強度 EUI", status: "done" },
   { title: "設備汰換風險排序", status: "done" },
   { title: "歷史趨勢 + 互動單線圖", status: "done" },
-  { title: "校園總覽日負載曲線:拖曳基準點看尖峰日各時段", status: "done", note: "基準改 EMS 實測尖峰日(2023/06/08, 3,512kW 平滑後);拖曳即時連動 KPI/地圖/焦點" },
-  { title: "日負載曲線選日期(紅點尖峰日 / 橘點經修正日)+ 兩網固定 Y 軸", status: "done" },
+  { title: "校園總覽日負載曲線:拖曳基準點看尖峰日各時段", status: "done", note: "基準 = 全校合計尖峰日(2023/05/30 14:00,南北共用);拖曳即時連動 KPI/地圖/焦點" },
+  { title: "日負載曲線選日期(紅點平台基準日 / 橘點經修正日)+ 兩網固定 Y 軸", status: "done" },
   { title: "全校供電總覽:北/南雙曲線 + KPI 南北合計 + 固定全校基準日", status: "done", note: "2023/05/30 14:00 合計 5,030 kW;從北或南進入結果一致" },
   { title: "規劃模擬北/南分別連動(全校合計)", status: "done", note: "每網各一份模擬、可分別還原;曲線 ◆ 標模擬點" },
   { title: "EMS 原始 Excel 改存精簡資料檔(Excel 不進 git)", status: "done", note: "tools/build_dataset.py 轉檔並逐值比對" },

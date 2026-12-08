@@ -35,15 +35,15 @@ def load_basis() -> str:
     """總覽「負載基準」說明。"""
     from networks.south.data.parameters import ACTIVE_SCENARIO, SYSTEM_LOAD_METHOD, SYSTEM_PEAK_PERIOD
     if SYSTEM_LOAD_METHOD == "meter":
-        from networks.south.data.meter_loads import peak_timestamp
-        return f"{ACTIVE_SCENARIO} · {peak_timestamp():%Y-%m-%d %H:00} · {SYSTEM_PEAK_PERIOD}"
+        from networks.south.data.meter_loads import base_timestamp
+        return f"{ACTIVE_SCENARIO} · {base_timestamp():%Y-%m-%d %H:00} · {SYSTEM_PEAK_PERIOD}"
     return f"{ACTIVE_SCENARIO} · {SYSTEM_PEAK_PERIOD}"
 
 
 def peak_day() -> str:
-    """日負載曲線預設日 = 全期系統尖峰所在日。"""
-    from networks.south.data.meter_loads import peak_day as _pd
-    return _pd()
+    """日負載曲線預設日 = 平台基準日 (全校合計尖峰,networks/campus.py)。"""
+    from networks.campus import CAMPUS_BASE_DAY
+    return CAMPUS_BASE_DAY
 
 
 def loads_at(timestamp: str, pv_factor: float = 0.0) -> dict[str, float]:
@@ -70,10 +70,10 @@ def load_building() -> dict[str, str]:
 
 def meter_report() -> dict:
     """單線圖 ⇄ 電錶對應表 + 資料品質報告。"""
-    from networks.south.data.meter_loads import meter_table, peak_timestamp, quality_report
+    from networks.south.data.meter_loads import base_timestamp, meter_table, quality_report
     q = quality_report()
     return {
-        "base_timestamp": f"{peak_timestamp():%Y-%m-%d %H:00}",
+        "base_timestamp": f"{base_timestamp():%Y-%m-%d %H:00}",
         "rows": meter_table(),
         "quality": {k: q[k] for k in ("files", "start", "end", "hours", "h101_equals_sum9_pct", "outage_hours",
                                       "absorbed_gaps", "absorbed_hours", "lost_gaps", "lost_hours", "negatives",

@@ -101,7 +101,7 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
   selectedHour?: number | null;
   onScrubHour?: (hour: number) => void;
   dayOptions?: DayOption[];                    // 可選日期 (24h 皆有實測);未提供 → 不顯示日期選擇
-  defaultDate?: string;                        // 平台基準日 (全期尖峰日)
+  defaultDate?: string;                        // 平台基準日 (全校合計尖峰日,南北共用)
   onPickDate?: (date: string) => void;
   dayLoading?: boolean;                        // 切換日期後 24h 潮流計算中
   kpiScope?: string;                           // KPI 範圍標示 (全校模式:「全校 北+南」)
@@ -192,7 +192,7 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
   const pinLabel = real
     ? (selectedHour != null && !(peakHour != null && Math.abs(selectedHour - peakHour) < 0.01)
         ? `${String(Math.round(selectedHour)).padStart(2, "0")}:00`
-        : (peakHour != null ? `尖峰 ${String(peakHour).padStart(2, "0")}:00` : "基準"))
+        : (peakHour != null ? `${curveDate && curveDate === defaultDate ? "基準" : "尖峰"} ${String(peakHour).padStart(2, "0")}:00` : "基準"))
     : "基準";
 
   // ECharts option 固定 identity:只在曲線資料/marker/主題變動時重算,
@@ -308,7 +308,7 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
                     if (info.type !== "date") return info.originNode;
                     const o = dayMap.get(dayjs(cur).format("YYYY-MM-DD"));
                     if (!o) return info.originNode;
-                    const tip = `尖峰 ${String(o.peak_hour).padStart(2, "0")}:00 · ${Math.round(o.peak_kw).toLocaleString()} kW${o.adjusted ? " · 資料經清洗修正" : ""}${o.date === defaultDate ? " · 全期尖峰日(平台基準)" : ""}`;
+                    const tip = `尖峰 ${String(o.peak_hour).padStart(2, "0")}:00 · ${Math.round(o.peak_kw).toLocaleString()} kW${o.adjusted ? " · 資料經清洗修正" : ""}${o.date === defaultDate ? " · 平台基準日(全校合計尖峰)" : ""}`;
                     return <Tooltip title={tip} mouseEnterDelay={0.3}><div style={{ position: "relative" }}>{info.originNode}
                       {(o.adjusted || o.date === defaultDate) && <span style={{ position: "absolute", top: 1, right: 2, width: 5, height: 5, borderRadius: "50%", background: o.date === defaultDate ? "#f5222d" : "#fa8c16" }} />}
                     </div></Tooltip>;
@@ -316,9 +316,9 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
                   renderExtraFooter={() => (
                     <div style={{ fontSize: 11, color: "#888", lineHeight: 1.7, padding: "2px 0" }}>
                       僅 24 小時皆有實測的日子可選 ({dayOptions.length} 天)
-                      <span style={{ marginInlineStart: 8 }}><span style={{ color: "#f5222d" }}>●</span> 全期尖峰日</span>
+                      <span style={{ marginInlineStart: 8 }}><span style={{ color: "#f5222d" }}>●</span> 平台基準日</span>
                       {dayOptions.some((o) => o.adjusted) && <span style={{ marginInlineStart: 8 }}><span style={{ color: "#fa8c16" }}>●</span> 資料經清洗修正</span>}
-                      {defaultDate && dayDate !== defaultDate && <a style={{ marginInlineStart: 8 }} onClick={() => onPickDate(defaultDate)}>回尖峰日</a>}
+                      {defaultDate && dayDate !== defaultDate && <a style={{ marginInlineStart: 8 }} onClick={() => onPickDate(defaultDate)}>回基準日</a>}
                     </div>)} />
               : <span style={{ marginInlineStart: 4, opacity: 0.85 }}>· {dayDate}</span>)}
             {dayLoading && <span style={{ fontSize: 10, color: C.accent }}>計算中…</span>}

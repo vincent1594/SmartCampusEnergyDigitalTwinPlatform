@@ -96,7 +96,7 @@ def get_transformer_loss(trafo_type, capacity_kva):
 # (原 Excel 平均負載 × 分散係數估算法 S1/S2 已移除:南電錶接上 EMS 實測後不再使用)
 SCENARIOS = {
     # S3 (預設):EMS 電錶實測。時刻 = 清洗 + 抖動平滑後、未經修正之日子中的全期系統尖峰 (見 meter_loads)。
-    "S3": {"period": "EMS 電錶實測系統尖峰", "method": "meter"},
+    "S3": {"period": "全校合計尖峰 (EMS 電錶實測)", "method": "meter"},
 }
 
 ACTIVE_SCENARIO = "S3"

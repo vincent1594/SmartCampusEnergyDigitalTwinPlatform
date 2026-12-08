@@ -28,7 +28,8 @@ from .network_structure import FEEDERS
 _EMS_DIR = Path(__file__).resolve().parent.parent / "dataset"
 _cands = sorted(glob.glob(str(_EMS_DIR / "11205*")))
 EMS_FILE = Path(_cands[0]) if _cands else (_EMS_DIR / "11205-06(北).xlsx")
-DEFAULT_TIMESTAMP = "2023-06-08 14:00"   # 全期系統尖峰
+from networks.campus import CAMPUS_BASE_TIMESTAMP
+DEFAULT_TIMESTAMP = CAMPUS_BASE_TIMESTAMP   # 平台基準 = 全校合計尖峰 (北單網尖峰為 2023-06-08 14:00)
 # 精簡資料檔 (git 追蹤):原始 Excel 的逐時讀值原封不動轉存;meta 記來源檔名與 11205-06 期間
 EMS_CSV = _EMS_DIR / "ems_feeders_hourly.csv"
 EMS_META = _EMS_DIR / "ems_feeders_hourly.meta.json"
