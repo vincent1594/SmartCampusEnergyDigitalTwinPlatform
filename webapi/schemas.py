@@ -670,7 +670,7 @@ class MeterMappingRow(BaseModel):
     transformer: str
     capacity_kva: float
     meters: list[str]              # Excel 原始欄名
-    method: str                    # direct / split / scaled
+    method: str                    # direct / split / scaled / fallback
     note: str
     excel_kw: Optional[float] = None   # 各站變壓器規格容量資料.xlsx 平均負載
     base_kw: float                 # 平台基準時刻 (全期系統尖峰) 實測

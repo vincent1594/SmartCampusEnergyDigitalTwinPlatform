@@ -53,7 +53,8 @@ BASELINE = {
     # 北:2026-12-08 起 EMS 抄表抖動平滑 (原 4220.1 / 62.0 / 56.5)
     "north": {"total_load_kw": 3511.7, "system_loss_kw": 58.1, "max_transformer_load_ratio_percent": 46.9},
     # 南:2026-12-08 起改 EMS 電錶實測基準 (S3,全期系統尖峰 2022-09-15 19:00)
-    "south": {"total_load_kw": 1844.5, "system_loss_kw": 20.9, "max_transformer_load_ratio_percent": 42.6},
+    # 南:2026-12-08 起 TR_H2 改用 H201 (H104 讀值含 MP1);原 1844.5 / 20.9 / 42.6
+    "south": {"total_load_kw": 1700.2, "system_loss_kw": 20.0, "max_transformer_load_ratio_percent": 35.0},
 }
 
 
@@ -95,7 +96,7 @@ def test_south_meter_mapping_consistent():
 
 
 def test_south_meter_conservation():
-    """守恆:14 台加總 = 系統總量;E 棟 5 台 = E01;系統總量 = H101 − H201 (原始資料)。"""
+    """守恆:14 台加總 = 系統總量;E 棟 5 台 = E01;系統電錶 = H101 − H104 (原始資料)。"""
     import numpy as np
     from networks.south.data import meter_loads as ml
     from networks.south.data.meter_map import E_SUBMETERS, SYSTEM_METERS
@@ -107,7 +108,7 @@ def test_south_meter_conservation():
     m = sm["PM_E01"].notna() & e.notna()
     assert np.allclose(e[m], sm["PM_E01"][m])
     raw = ml.read_raw()
-    assert np.allclose(raw["PM_H101"] - raw["PM_H201"], raw[SYSTEM_METERS].sum(axis=1), atol=0.6)
+    assert np.allclose(raw["PM_H101"] - raw["PM_H104"], raw[SYSTEM_METERS].sum(axis=1), atol=0.6)
     # 清洗與平滑後總能量與原始相差 < 3% (守恆補值/補傳攤回不應憑空增減能量)
     assert abs(tot.sum() / raw[SYSTEM_METERS].sum().sum() - 1) < 0.03
 
@@ -163,3 +164,17 @@ def test_day_curve_dates(client, nid):
     day = next(x for x in d["days"] if x["date"] == other)
     assert abs(max(s["total_load_kw"] for s in r.json()["snapshots"]) - day["peak_kw"]) < 2
     assert client.get(f"/api/{nid}/scenario/forecast-day", params={"date": "2019-01-01"}).status_code == 400
+
+
+def test_south_h2_not_double_counted():
+    """TR_H2 不得使用 H104 (讀值 ≈ H103,重複計入 MP1);H2 棟 EUI 應落在合理範圍。"""
+    from networks.south.data import meter_loads as ml
+    from networks.south.data.meter_map import BUILDING_METERS, SYSTEM_METERS, TRAFO_METERS
+    assert "PM_H104" not in SYSTEM_METERS and "PM_H104" not in TRAFO_METERS["TR_H2"]["meters"]
+    assert "PM_H104" not in BUILDING_METERS["H2"]
+    q = ml.quality_report()["h201_offline"]
+    assert q["live_from"].startswith("2022-09-20") and q["hours"] > 1000
+    tf, sm = ml.trafo_frame(), ml.smoothed_meters()
+    live = sm["PM_H201"].notna()
+    assert (tf["TR_H2"][live] - sm["PM_H201"][live]).abs().max() < 1e-9
+    assert ml.peak_day() not in ml.quality_report()["adjusted_days"]

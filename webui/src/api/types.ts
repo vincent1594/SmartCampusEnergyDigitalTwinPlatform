@@ -534,7 +534,7 @@ export interface MonthlyBill {
 // 單線圖 ⇄ EMS 電錶對應 (南電錶)
 export interface MeterMappingRow {
   vcb: string; vcb_name: string; transformer: string; capacity_kva: number;
-  meters: string[]; method: "direct" | "split" | "scaled"; note: string;
+  meters: string[]; method: "direct" | "split" | "scaled" | "fallback"; note: string;
   excel_kw: number | null; base_kw: number; mean_kw: number; p95_kw: number; max_kw: number; coverage_pct: number;
 }
 export interface MeterReport {
@@ -544,6 +544,7 @@ export interface MeterReport {
     files: string[]; start: string; end: string; hours: number; h101_equals_sum9_pct: number;
     outage_hours: number; absorbed_gaps: number; absorbed_hours: number; lost_gaps: number; lost_hours: number;
     negatives: Record<string, number>; outliers: Record<string, number>; interpolated_hours: number; excluded_hours: number;
+    h201_offline: { live_from: string; hours: number; runs: { start: string; hours: number }[] };
     catchup_spread: { start: string; hours: number; catchup_kw: number }[];
     absorbed_regions: { start: string; end: string; scale: number }[];
     adjusted_day_count: number;
