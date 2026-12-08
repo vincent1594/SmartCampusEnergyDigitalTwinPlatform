@@ -1,0 +1,13 @@
+﻿vcb,name,bus_id,kind,cable_mm2,cable_length_m,length_factor,r_ohm_per_km,x_ohm_per_km
+VCB1,VCB1 · N Y F G1,CU_BUS,normal,,,,,
+VCB2,VCB2 · Z M G2 H3,CU_BUS,normal,,,,,
+VCB3,VCB3 · K R L,CU_BUS,normal,,,,,
+VCB4,VCB4 · P,CU_BUS,normal,38,53,1.2,0.5,0.07
+VCB5,VCB5 · A B,CU_BUS,normal,,,,,
+VCB6,VCB6 · T V,CU_BUS,normal,,,,,
+VCB7,VCB7 · C D,CU_BUS,normal,38,114,1.2,0.5,0.07
+VCB8,VCB8 · S,CU_BUS,normal,,,,,
+VCB9,VCB9 · J,CU_BUS,normal,38,42,1.2,0.5,0.07
+VCB10,VCB10 · W,CU_BUS,normal,,,,,
+VCB11,VCB11 · I,CU_BUS,normal,,,,,
+VCB12,VCB12 - 電容補償饋線,CU_BUS,shunt,,,,,

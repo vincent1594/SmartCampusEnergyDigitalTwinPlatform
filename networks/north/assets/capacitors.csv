@@ -1,0 +1,10 @@
+﻿name,transformer,rating_kvar,note
+CAP_N,TR_N_MAIN,0,折入 TR-23 運轉功因(實裝50)
+CAP_M,TR_M_MAIN,0,折入 TR-26 運轉功因(實裝120)
+CAP_K,TR_K_6,150,R_LV_BUS 並聯電容 150kVAr
+CAP_L,TR_L_1,0,
+CAP_P,TR_P,0,折入 TR-13 運轉功因(實裝125)
+CAP_T,TR_T_1,0,折入 TR-37 運轉功因(實裝340)
+CAP_S1,TR_S1,0,折入 TR-16 運轉功因(實裝225)
+CAP_S2,TR_S2,0,折入 TR-15 運轉功因(實裝165)
+CAP_W3,TR_W_3,0,折入 TR-46 運轉功因(實裝200)
