@@ -30,7 +30,7 @@ import type {
   TreeAnalysis,
   TreeTarget,
   VcbDetail,
-  VisitStats, MeterReport, NorthMeterReport, DayOption, DayOptions } from "./types";
+  VisitStats, MeterReport, NorthMeterReport, N1Report, DayOption, DayOptions } from "./types";
 import { asset } from "../lib/asset";
 // 開發時用相對路徑 → 由 Vite proxy 轉到本機後端 (127.0.0.1:8126)。
 // 正式版讀 VITE_API_BASE_URL:Render(.env.production)= Render 後端;
@@ -105,6 +105,7 @@ export const api = {
   transformersOf: (net: string) => get<TransformerDetail[]>(`/api/${net}/assets/transformers`),
   vcbsOf: (net: string) => get<VcbDetail[]>(`/api/${net}/assets/vcbs`),
   metersOf: (net: string) => get<MeterReport>(`/api/${net}/assets/meters`),   // 單線圖 ⇄ EMS 電錶對應 (南)
+  contingency: () => get<N1Report>(napi("/scenario/contingency")),            // N-1 事故掃描
   northMeters: () => get<NorthMeterReport>("/api/north/assets/meters"),        // 單線圖 ⇄ EMS 饋線電錶對應 (北)
   building: (id: string) => get<BuildingDetail>(napi(`/buildings/${encodeURIComponent(id)}`)),
   transformers: () => get<TransformerDetail[]>(napi("/assets/transformers")),

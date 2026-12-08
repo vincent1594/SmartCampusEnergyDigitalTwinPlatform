@@ -58,3 +58,10 @@ def forecast_day(date: str | None = None, pv_factor: float | None = None) -> dic
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001 - 預測失敗轉友善訊息
         raise HTTPException(status_code=400, detail=f"當日預測失敗:{exc}") from exc
+
+
+@router.get("/contingency")
+def contingency() -> dict:
+    """N-1 事故掃描:輪流停用每個 VCB / 饋線電纜 / 變壓器,依停電影響排名 (基準尖峰時刻)。"""
+    from webapi.services import contingency_service
+    return contingency_service.run_n1()

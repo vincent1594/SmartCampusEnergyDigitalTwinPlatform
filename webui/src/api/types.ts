@@ -551,6 +551,21 @@ export interface MeterReport {
   };
 }
 
+// N-1 事故掃描 (GET /api/{net}/scenario/contingency)
+export type N1Severity = "critical" | "high" | "medium" | "low";
+export interface N1Row {
+  kind: "vcb" | "feeder" | "trafo"; target: string; label: string;
+  lost_kw: number; lost_share_pct: number; buildings: string[]; transformers: string[]; stranded_ders: string[];
+  converged: boolean; min_voltage_pu: number | null; min_voltage_bus: string | null;
+  max_transformer_load_pct: number | null; max_transformer: string | null;
+  grid_q_kvar: number | null; grid_q_delta_kvar: number | null;
+  issues: string[]; severity: N1Severity; also: string[];
+}
+export interface N1Report {
+  network: string; base_total_kw: number; base_min_voltage_pu: number; base_max_transformer_load_pct: number;
+  base_grid_q_kvar: number | null; radial: boolean; counts: Record<N1Severity, number>; rows: N1Row[];
+}
+
 // 北電錶:單線圖 ⇄ EMS 饋線電錶對應 (GET /api/north/assets/meters)。北 EMS 只有饋線層級電錶。
 export interface NorthMeterReport {
   base_timestamp: string;

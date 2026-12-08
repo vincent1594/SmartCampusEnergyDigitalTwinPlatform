@@ -215,3 +215,22 @@ def test_north_meter_mapping(client):
     direct = {x["transformer"] for x in rows if x["method"] == "direct"}
     assert direct == {"TR_P", "TR_CD", "TR_J"}
     assert r["quality"]["method_counts"] == {"direct": 3, "calibrated": 8, "capacity": 26}
+
+
+@pytest.mark.parametrize("nid", ["north", "south"])
+def test_n1_contingency(client, nid):
+    """N-1:VCB 跳脫的停電量 = 其下游變壓器負載合計;總停電 ≤ 全網;電容饋線停用不停電但無功增加;排序由重到輕。"""
+    d = client.get(f"/api/{nid}/scenario/contingency").json()
+    rows = d["rows"]
+    assert rows and all(r["lost_kw"] <= d["base_total_kw"] + 0.1 for r in rows)
+    pf = {t["transformer_id"]: t for t in client.get(f"/api/{nid}/powerflow").json()["transformer_loadings"]}
+    vcb = [r for r in rows if r["kind"] == "vcb" and r["lost_kw"] > 0]
+    assert vcb
+    total_vcb = sum(r["lost_kw"] for r in vcb)
+    assert total_vcb == pytest.approx(d["base_total_kw"], rel=0.001)   # 各 VCB 下游互斥且涵蓋全部負載
+    cap = [r for r in rows if r["kind"] == "vcb" and "電容" in r["label"]]
+    assert cap and cap[0]["lost_kw"] == 0 and cap[0]["grid_q_delta_kvar"] > 50
+    rank = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+    keys = [(rank[r["severity"]], -r["lost_kw"]) for r in rows]
+    assert keys == sorted(keys)
+    assert all(t in pf for r in rows for t in r["transformers"])
