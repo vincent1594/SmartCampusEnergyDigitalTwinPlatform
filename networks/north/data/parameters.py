@@ -134,8 +134,8 @@ def get_transformer_loss(trafo_type, capacity_kva):
 # 多情境定義: key = 情境代號, period = 期間/情境名, load_kw = 系統同時負載 (None=不縮放)
 SCENARIOS = {
     # method: "transformer"(變壓器平均負載比例,預設)、"area"(樓地板面積×用途密度)、"ems"(EMS實測各饋線)
-    "S0":   {"period": "EMS實測尖峰日 2023/06/08 14:00", "load_kw": None, "method": "ems",
-             "timestamp": "2023-06-08 14:00", "pv_factor": 0.0},     # 全期實測尖峰(用實測淨值,平台基準)
+    "S0":   {"period": "EMS實測尖峰日 2023/06/08 14:00 (抄表抖動平滑)", "load_kw": None, "method": "ems",
+             "timestamp": "2023-06-08 14:00", "pv_factor": 0.0},     # 全期實測尖峰(平滑後 3,512 kW;原始逐時 4,220 為抖動高點)
     "S1":   {"period": "2023/03/01 半尖峰", "load_kw": 1860.0, "method": "xgboost_profile",
              "timestamp": "2023-03-01 14:00", "pv_factor": 0.4},      # 3月冬陽,較低
     "S1.1": {"period": "2026年6月8號 14:00", "load_kw": 3400.0, "method": "xgboost_profile",

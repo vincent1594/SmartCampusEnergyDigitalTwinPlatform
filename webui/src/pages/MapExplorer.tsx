@@ -121,7 +121,7 @@ export default function MapExplorer() {
         setDash(d); setPf(p); setBuildings(b); setTrafos(t); setGraph(g); setLoadedNet(net);
       })
       .catch((e) => { if (getNetwork() === net) setErr(String(e.message ?? e)); });
-    // base 已是尖峰日(4220),不必覆蓋;僅載入 24h 快照供拖曳看各時段。
+    // base 已是尖峰日(北 3,512 kW 平滑後),不必覆蓋;僅載入 24h 快照供拖曳看各時段。
     // 日曲線為加值功能(依賴 forecast):某些電網未備(如南電錶)時靜默略過,不讓整頁報錯。已快取則免抓。
     if (!dcached) {
       api.forecastDay().then((r) => {
@@ -132,7 +132,7 @@ export default function MapExplorer() {
     }
   }, [currentNet]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 「還原基準」= 清除時段覆蓋,回到平台 base(=尖峰日 4220)
+  // 「還原基準」= 清除時段覆蓋,回到平台 base(=尖峰日)
   const clearHour = () => { setSelectedHour(null); setScenario(null); };
 
   // 連續拖曳日曲線基準點(hour 可為小數)→ 相鄰兩小時快照內插 → 灌入情境覆蓋通道,全面板平滑即時連動
