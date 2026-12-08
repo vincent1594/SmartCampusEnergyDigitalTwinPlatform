@@ -7,6 +7,7 @@ import dayjs from "dayjs";
 import ReactECharts from "echarts-for-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DashboardSummary, DayOption, PowerFlowResult } from "../api/types";
+import { buildingLetter } from "../lib/campusPositions";
 
 // 示意日負載曲線(形狀),於基準時點縮放對齊真實總負載
 const TREND_SHAPE = [1900, 1500, 1300, 1400, 2600, 3800, 4200, 4300, 4100, 3600, 2800, 2100, 1700];
@@ -44,8 +45,13 @@ const LAT = 22.9925, LON = 120.2255;
 const CO2_EF = 0.494;
 
 // PV 導向環境:即時氣溫、雲量、日照(GHI),並估算模組溫度
-// 建物代號:取名稱「最後一組」括號 (「學生宿舍(一) (H1-2)」→ H1-2;「資工系 (C棟)」→ C棟);無括號回傳原名
-const bldCode = (n?: string | null) => (n ? n.match(/\(([^()]+)\)[^(]*$/)?.[1] ?? n : undefined);
+// 最低電壓建物 → 棟別代號 (南北一致:LOAD_C → C棟、LOAD_H1_2 → H1棟);找不到對應 ID 時沿用名稱 (全校模式已預先組好「南·H1棟」)
+const bldCode = (pf: PowerFlowResult) => {
+  const n = pf.min_voltage_building_name;
+  if (!n) return undefined;
+  const b = pf.building_voltages.find((x) => x.building_name === n);
+  return b ? `${buildingLetter(b.building_id)}棟` : n;
+};
 
 // 圖例色塊 (雙曲線):色塊表身分,數字仍用文字色
 const Swatch = ({ c }: { c: string }) => <span style={{ display: "inline-block", width: 10, height: 3, borderRadius: 2, background: c, marginInlineStart: 4 }} />;
@@ -266,7 +272,7 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
         <Kpi label="系統損耗" value={<CountUp value={dash.system_loss_kw} decimals={1} />} unit="kW" accent="#fa8c16" extra={`${Math.round(dash.system_loss_kvar)} kVAR`} icon={<FireOutlined />} />
       </div>
       <div style={{ display: "flex", gap: 8 }}>
-        <Kpi label="最低電壓" value={<CountUp value={dash.min_voltage_pu} decimals={4} />} unit="pu" accent={dash.min_voltage_pu < 0.95 ? "#ff4d4f" : "#52c41a"} extra={bldCode(pf.min_voltage_building_name)} icon={<DashboardOutlined />} />
+        <Kpi label="最低電壓" value={<CountUp value={dash.min_voltage_pu} decimals={4} />} unit="pu" accent={dash.min_voltage_pu < 0.95 ? "#ff4d4f" : "#52c41a"} extra={bldCode(pf)} icon={<DashboardOutlined />} />
         <Kpi label="最大變壓器" value={<CountUp value={dash.max_transformer_load_ratio_percent} decimals={1} />} unit="%" accent="#faad14" extra={maxTr?.transformer_name} icon={<DeploymentUnitOutlined />} />
       </div>
       <div style={{ display: "flex", gap: 8 }}>

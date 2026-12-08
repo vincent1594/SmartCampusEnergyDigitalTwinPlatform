@@ -439,8 +439,11 @@ export default function MapExplorer() {
     const b = otherLive;
     const la = NET_COLOR[currentNet]?.label ?? currentNet, lb = NET_COLOR[otherNet]?.label ?? otherNet;
     const rank = (s: string) => (s === "ERROR" ? 2 : s === "WARNING" ? 1 : 0);
-    // 取「最後一組」括號 (如「學生宿舍(一) (H1-2)」→ H1-2;北網「XX(C棟)」→ C棟)
-    const short = (n: string | null) => (n ? n.match(/\(([^()]+)\)[^(]*$/)?.[1] ?? n : "");
+    // 最低電壓建物 → 棟別代號 (LOAD_C → C棟、LOAD_H1_2 → H1棟)
+    const code = (r: PowerFlowResult) => {
+      const x = r.building_voltages.find((v) => v.building_name === r.min_voltage_building_name);
+      return x ? `${buildingLetter(x.building_id)}棟` : (r.min_voltage_building_name ?? "");
+    };
     const aMin = effDash.min_voltage_pu <= b.min_voltage_pu;
     const dashC: DashboardSummary = {
       ...effDash,
@@ -454,7 +457,7 @@ export default function MapExplorer() {
     };
     const pfC: PowerFlowResult = {
       ...effPf,
-      min_voltage_building_name: `${aMin ? la : lb}·${short(aMin ? effPf.min_voltage_building_name : b.min_voltage_building_name)}`,
+      min_voltage_building_name: `${aMin ? la : lb}·${code(aMin ? effPf : b)}`,
       transformer_loadings: [
         ...effPf.transformer_loadings.map((t) => ({ ...t, transformer_name: `${la}·${t.transformer_name}` })),
         ...b.transformer_loadings.map((t) => ({ ...t, transformer_name: `${lb}·${t.transformer_name}` })),
