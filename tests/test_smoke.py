@@ -297,3 +297,24 @@ def test_whatif_der_status_ok(client, nid, tr):
     for d in ({"kind": "pv", "transformer_id": tr, "p_kw": 100}, {"kind": "ess", "transformer_id": tr, "p_kw": -50}):
         s = client.post(f"/api/{nid}/scenario/run", json={"ders": [d]}).json()["scenario"]
         assert s["status"] == "OK" and s["converged"] is True, (nid, d, s["status"])
+
+
+def test_north_asset_register():
+    """北電錶設備主檔 (networks/north/assets/*.csv):一致性檢查通過,且故意弄錯時會被擋下。"""
+    import copy
+    import pytest
+    from networks.north.data import assets as A
+    t = A.tables()                                   # 載入即執行 validate
+    assert len(t["transformers"]) == 39 and len(t["loads"]) == 40
+    assert sum(int(r["capacity_kva"]) for r in t["transformers"] if r["status"] != "disabled") == 22000
+    bad_cases = [
+        ("loads", 0, "transformer", "TR_NOT_EXIST"),   # 參照不存在的變壓器
+        ("loads", 0, "pf", "1.2"),                     # 功因超出 0–1
+        ("transformers", 1, "name", t["transformers"][0]["name"]),   # 名稱重複
+        ("ders", 0, "lv_bus", "WRONG_LV_BUS"),         # 微電網 lv_bus 與變壓器不符
+    ]
+    for table, i, col, val in bad_cases:
+        bad = copy.deepcopy(t)
+        bad[table][i][col] = val
+        with pytest.raises(A.AssetError):
+            A.validate(bad)

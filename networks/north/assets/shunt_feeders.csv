@@ -1,0 +1,2 @@
+﻿vcb,bus,bus_vn_kv,cable_mm2,cable_quantity,r_ohm_per_km,x_ohm_per_km,cable_length_m,length_unknown,capacitor,rating_kvar,rated_kv,note
+VCB12,CB_BUS,11.4,250,3,0.09,0.07,100,Y,CAP_VB,600,13.8,"純電容補償饋線;電纜長度未知,假設值;CB_BUS 電氣電壓同系統 11.4kV (13.8 為電容額定)"

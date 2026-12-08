@@ -5,25 +5,10 @@
 (原「面積 × 用途密度」負載法屬論文情境,已移至 論文素材/程式)
 """
 
-# 樓地板面積 (m²) — 僅含目前模型有的建物
-BUILDING_AREA = {
-    "A": 2262.91, "B": 4580.30, "C": 1884.45, "D": 1823.40, "F": 2829.24,
-    "G": 5029.43, "H3": 5959.39, "J": 4946.15, "K": 10326.62, "L": 9610.70,
-    "M": 5887.07, "N": 9268.66, "P": 5702.77, "R": 1655.83, "S": 17282.49,
-    "T": 30571.37, "V": 4883.39, "W": 27410.74, "Y": 3769.47, "Z": 399.01,
-    "I": 23193.70,
-}
+from . import assets as _assets
 
-# 負載點 → 建物
-LOAD_BUILDING = {
-    "LOAD_N": "N", "LOAD_Y": "Y", "LOAD_F1": "F", "LOAD_F2": "F", "LOAD_F3": "F",
-    "LOAD_G1": "G", "LOAD_G2": "G", "LOAD_Z": "Z", "LOAD_M": "M",
-    "LOAD_H3_1": "H3", "LOAD_H3_2": "H3",
-    "LOAD_K1": "K", "LOAD_K2": "K", "LOAD_K3": "K", "LOAD_K4": "K", "LOAD_K5": "K",
-    "LOAD_Q": "R", "LOAD_R": "R", "LOAD_R1": "R", "LOAD_L1": "L", "LOAD_L2": "L",
-    "LOAD_P": "P", "LOAD_A": "A", "LOAD_B": "B", "LOAD_T": "T",
-    "LOAD_V1": "V", "LOAD_V2": "V", "LOAD_C": "C", "LOAD_D": "D",
-    "LOAD_S1": "S", "LOAD_S2": "S", "LOAD_J": "J",
-    "LOAD_W1": "W", "LOAD_W2": "W", "LOAD_W3": "W", "LOAD_W4": "W",
-    "LOAD_I1": "I", "LOAD_I2": "I", "LOAD_I3": "I", "LOAD_I4": "I",
-}
+# 樓地板面積 (m²) — networks/north/assets/buildings.csv
+BUILDING_AREA = _assets.building_area()
+
+# 負載點 → 建物 — networks/north/assets/loads.csv 的 building 欄
+LOAD_BUILDING = _assets.load_building()

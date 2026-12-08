@@ -17,44 +17,13 @@
 
 SOURCE_DOC = "竣工圖 ESS-2.1 (2025-10-31)"
 
-# 微電網所在棟 (棟別字母,與 area_loads.LOAD_BUILDING 一致)
-MICROGRID_BUILDINGS = {"D", "Z"}
+from . import assets as _assets
 
-# 各站:lv_bus 必須與 network_structure.FEEDERS 中變壓器的 lv_bus 相同
-MICROGRID_SITES = [
-    {
-        "site": "C/D 棟",
-        "building": "D",
-        "transformer": "TR_CD",
-        "lv_bus": "CD_LV_BUS",
-        "devices": [
-            {"name": "PV_D1", "kind": "pv", "rating_kw": 30, "kwp": 37.62,
-             "interface": "TR_PV_CD 75kVA 220V→380V-220V", "note": "逆變器 PV-30000S2-U"},
-            {"name": "PV_D2", "kind": "pv", "rating_kw": 30, "kwp": 36.63,
-             "interface": "TR_PV_CD 75kVA 220V→380V-220V", "note": "逆變器 PV-30000S2-U"},
-            {"name": "PV_D3", "kind": "pv", "rating_kw": 36, "kwp": 23.76,
-             "interface": "220V 直接 (MP 盤)", "note": "碩天逆變器 6kW×6,D102"},
-            {"name": "BESS_D1", "kind": "ess", "rating_kw": 100, "energy_kwh": 215,
-             "interface": "TR_ESS_CD 200kVA 220V→380V", "note": "PCS_D1"},
-            {"name": "BESS_D2", "kind": "ess", "rating_kw": 100, "energy_kwh": 215,
-             "interface": "TR_ESS_CD 200kVA 220V→380V", "note": "PCS_D2"},
-        ],
-    },
-    {
-        "site": "Z 棟 (西淮館)",
-        "building": "Z",
-        "transformer": "TR_Z_MAIN",
-        "lv_bus": "Z_LV_BUS",
-        "devices": [
-            {"name": "PV_Z", "kind": "pv", "rating_kw": 30, "kwp": 29.4,
-             "interface": "TR_MG_Z 50kVA 220V→380V-220V", "note": "逆變器 PV-30000S2-U"},
-            {"name": "BESS_Z", "kind": "ess", "rating_kw": 25, "energy_kwh": 105,
-             "interface": "TR_MG_Z 50kVA 220V→380V-220V", "note": "PCS_Z"},
-            {"name": "GEN_Z", "kind": "gen", "rating_kw": 14,
-             "interface": "220V 直接 (3P3W)", "note": "LPG 發電機,瓦斯 20kg×2,備用"},
-        ],
-    },
-]
+# 各站設備:networks/north/assets/ders.csv (lv_bus 必須與 transformers.csv 的 lv_bus 相同,載入時檢查)
+MICROGRID_SITES = _assets.microgrid_sites()
+
+# 微電網所在棟 (棟別字母,與 loads.csv 的 building 一致)
+MICROGRID_BUILDINGS = {s["building"] for s in MICROGRID_SITES}
 
 
 def pv_device_kw(device: dict, factor: float) -> float:
