@@ -186,7 +186,7 @@ net, results = run_s1_baseline_powerflow(net=net)   # results["system_stats"] �
 ```
 
 > 南網同理,改 import `networks.south...`;或經 `networks.registry.get_provider("south")` 取得統一介面。
-> 注意:情境由環境變數 `BAYESGRID_SCENARIO` 決定(北網預設 S0、南網預設 S2)。
+> 注意:情境由環境變數決定 —— 北網 `BAYESGRID_SCENARIO`(預設 S0 = EMS 實測尖峰日)、南網 `BAYESGRID_SCENARIO_SOUTH`(預設 S3 = EMS 電錶實測系統尖峰;單線圖⇄電錶對應見 `networks/south/data/meter_map.py`)。
 
 ---
 

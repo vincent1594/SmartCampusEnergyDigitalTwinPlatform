@@ -44,7 +44,7 @@ def run_forecast(req: ForecastRequest) -> ScenarioComparison:
 
 
 # 校園總攬日曲線:歷史尖峰最高日 24h 實測快照,回傳 {date, peak_hour, snapshots},前端拖曳即時切換面板
-@router.get("/forecast-day", dependencies=_forecast_dep)
+@router.get("/forecast-day", dependencies=[Depends(require_capability("daycurve"))])
 def forecast_day(date: str | None = None, pv_factor: float | None = None) -> dict:
     try:
         return scenario_service.run_forecast_day(date, pv_factor)

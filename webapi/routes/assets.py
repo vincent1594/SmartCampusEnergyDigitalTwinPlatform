@@ -4,6 +4,7 @@ from webapi.deps import use_network
 from webapi.schemas import (
     DerAsset,
     FeederDetail,
+    MeterReport,
     ReplacementEconomicsReport,
     TransformerDetail,
     TransformerRisk,
@@ -20,6 +21,15 @@ router = APIRouter(prefix="/api/{network_id}/assets", tags=["assets"],
 @router.get("/transformers", response_model=list[TransformerDetail])
 def list_transformers():
     return asset_service.list_transformers()
+
+
+# 單線圖 ⇄ EMS 電錶對應表 + 資料品質 (目前僅南電錶;北電錶 EMS 為饋線層級,無逐台電錶)
+@router.get("/meters", response_model=MeterReport)
+def meter_report():
+    r = asset_service.meter_report()
+    if r is None:
+        raise HTTPException(status_code=404, detail="此電網無逐台電錶對應資料")
+    return r
 
 
 # 變壓器規格明細(原始銘牌/實測資料,供營繕組核對;不對應潮流模型)

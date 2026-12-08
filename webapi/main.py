@@ -19,11 +19,19 @@ async def lifespan(app: FastAPI):
     import threading
 
     def _warm():
-        try:
-            from webapi.services import scenario_service
-            scenario_service.run_forecast_day()
-        except Exception:  # noqa: BLE001
-            pass
+        from networks.registry import PROVIDERS
+        from webapi.context import current_network
+        from webapi.services import scenario_service
+        for nid, prov in PROVIDERS.items():          # 各網日曲線 (有開放 daycurve 者)
+            if "daycurve" not in getattr(prov, "CAPABILITIES", set()):
+                continue
+            tok = current_network.set(nid)
+            try:
+                scenario_service.run_forecast_day()
+            except Exception:  # noqa: BLE001
+                pass
+            finally:
+                current_network.reset(tok)
         # 預熱「能源管理」需量預測路徑:XGBoost 載模型 + EMS 讀檔 + 首日預測。
         # 這條路徑與上面的潮流暖機無關,不預熱則第一位開能源管理頁的人要現付冷啟動。
         # 日期對齊前端預設 (DemandManagement DATA_DEFAULT = 2023-06-08)。

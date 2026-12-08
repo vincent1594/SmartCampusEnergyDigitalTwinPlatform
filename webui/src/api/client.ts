@@ -30,8 +30,7 @@ import type {
   TreeAnalysis,
   TreeTarget,
   VcbDetail,
-  VisitStats,
-} from "./types";
+  VisitStats, MeterReport } from "./types";
 import { asset } from "../lib/asset";
 // 開發時用相對路徑 → 由 Vite proxy 轉到本機後端 (127.0.0.1:8126)。
 // 正式版讀 VITE_API_BASE_URL:Render(.env.production)= Render 後端;
@@ -105,6 +104,7 @@ export const api = {
   powerflowOf: (net: string) => get<PowerFlowResult>(`/api/${net}/powerflow`),
   transformersOf: (net: string) => get<TransformerDetail[]>(`/api/${net}/assets/transformers`),
   vcbsOf: (net: string) => get<VcbDetail[]>(`/api/${net}/assets/vcbs`),
+  metersOf: (net: string) => get<MeterReport>(`/api/${net}/assets/meters`),   // 單線圖 ⇄ EMS 電錶對應 (南)
   building: (id: string) => get<BuildingDetail>(napi(`/buildings/${encodeURIComponent(id)}`)),
   transformers: () => get<TransformerDetail[]>(napi("/assets/transformers")),
   transformer: (id: string) => get<TransformerDetail>(napi(`/assets/transformers/${encodeURIComponent(id)}`)),

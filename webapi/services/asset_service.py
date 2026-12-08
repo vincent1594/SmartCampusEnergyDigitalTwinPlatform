@@ -87,7 +87,19 @@ def _transformer_detail(transformer_id: str) -> TransformerDetail:
         connected_buildings=[b.name for b in buildings],
         total_connected_load_kw=round(sum(b.load_kw for b in buildings), 1),
         load_ratio_percent=_trafo_ratio(transformer_id),
+        meter_source=_meter_source(tr.name),
     )
+
+
+def _meter_source(trafo_name: str) -> Optional[str]:
+    fn = getattr(state.get_base().provider, "meter_label_of", None)
+    return fn(trafo_name) if fn else None
+
+
+def meter_report():
+    """單線圖 ⇄ EMS 電錶對應表;該電網無逐台電錶對應時回 None。"""
+    fn = getattr(state.get_base().provider, "meter_report", None)
+    return fn() if fn else None
 
 
 # ---------- 變壓器規格明細 (原始銘牌/實測資料) ----------

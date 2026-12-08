@@ -63,7 +63,51 @@ def _clean_name(name: str) -> str:
     return re.split(r"[（(]", name)[0].strip()
 
 
+def _get_eui_measured(provider) -> EUIReport:
+    """電錶實測版 (南電錶):各棟年用電量 = 該棟電錶最近 12 個完整月實測加總,不經負載占比近似。"""
+    kwh, start, end = provider.building_annual_kwh()
+    area = provider.building_area()
+    load_bld = provider.load_building()
+    model = state.get_base_model()
+    letter_load: dict[str, float] = {}
+    letter_name: dict[str, str] = {}
+    for b in model.buildings:
+        letter = load_bld.get(b.id)
+        if not letter:
+            continue
+        letter_load[letter] = letter_load.get(letter, 0.0) + max(0.0, b.load_kw)
+        letter_name.setdefault(letter, _clean_name(b.name))
+    buildings: list[BuildingEUI] = []
+    for letter, annual in kwh.items():
+        a = area.get(letter)
+        if not a:
+            continue
+        buildings.append(BuildingEUI(
+            letter=letter, name=letter_name.get(letter, f"{letter}棟"),
+            floor_area_m2=round(a, 1), load_kw=round(letter_load.get(letter, 0.0), 1),
+            annual_kwh=round(annual, 0), eui=round(annual / a, 1),
+            area_reliable=a >= EUI_MIN_RELIABLE_AREA,
+        ))
+    buildings.sort(key=lambda x: x.eui, reverse=True)
+    campus_kwh = sum(b.annual_kwh for b in buildings)
+    total_area = sum(b.floor_area_m2 for b in buildings)
+    return EUIReport(
+        year=int(end[:4]),
+        campus_eui=round(campus_kwh / total_area, 1) if total_area else 0.0,
+        campus_annual_kwh=round(campus_kwh, 0),
+        total_floor_area_m2=round(total_area, 1),
+        benchmark=EUI_BENCHMARK,
+        buildings=buildings,
+        period=f"{start} ~ {end}",
+        method_note="各棟年用電量為 EMS 電錶實測 (最近 12 個完整月);缺值小時以該月同棟平均補足。"
+                    "「現況負載」為基準尖峰時刻實測值。",
+    )
+
+
 def get_eui(year: int | None = None) -> EUIReport:
+    provider = state.get_base().provider
+    if hasattr(provider, "building_annual_kwh"):     # 有逐棟電錶實測的電網 (南) → 直接用實測
+        return _get_eui_measured(provider)
     year = year or datetime.now().year
     campus_kwh = _annual_campus_kwh(year)
 
@@ -102,4 +146,6 @@ def get_eui(year: int | None = None) -> EUIReport:
         total_floor_area_m2=round(total_area, 1),
         benchmark=EUI_BENCHMARK,
         buildings=buildings,
+        period=f"{year} 年",
+        method_note="各棟年用電以現況負載占比近似;全校量為 XGBoost 整年預測,無氣溫特徵,夏季可能略偏低。",
     )

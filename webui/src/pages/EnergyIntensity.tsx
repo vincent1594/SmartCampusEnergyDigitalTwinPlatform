@@ -79,7 +79,7 @@ export default function EnergyIntensity() {
       <Card size="small" title={<span className="cmd-accentbar">全校用電強度</span>} style={{ height: "100%" }} styles={{ body: { overflow: "auto", height: "calc(100% - 39px)" } }}>
         <Statistic value={data.campus_eui} suffix="kWh/m²·年" valueStyle={{ fontSize: 26, color: "#1677ff" }} />
         <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4, flexWrap: "wrap" }}>
-          <span style={{ color: "#888", fontSize: 12 }}>{data.year} 年 · 參考基準</span>
+          <span style={{ color: "#888", fontSize: 12 }}>{data.period ?? `${data.year} 年`} · 參考基準</span>
           <InputNumber size="small" style={{ width: 96 }} min={0} step={5} value={benchmark}
             onChange={(v) => setBenchmark(v ?? 0)} addonAfter="kWh/m²" />
         </div>
@@ -112,7 +112,7 @@ export default function EnergyIntensity() {
           </div>
         )}
         <div style={{ color: "#bbb", fontSize: 11, marginTop: 8, lineHeight: 1.5 }}>
-          各棟年用電以現況負載占比近似;全校量為 XGBoost 整年預測,無氣溫特徵,夏季可能略偏低。
+          {data.method_note ?? "各棟年用電以現況負載占比近似;全校量為 XGBoost 整年預測,無氣溫特徵,夏季可能略偏低。"}
         </div>
       </Card>
 
