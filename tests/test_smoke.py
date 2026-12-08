@@ -51,11 +51,29 @@ def test_powerflow_sane(client, nid):
 # 基準值 (2026-11-16 本機實測)。刻意修改模型後數字合理變動 → 更新這裡即可。
 BASELINE = {
     # 北:2026-12-08 起 EMS 抄表抖動平滑 (原 4220.1 / 62.0 / 56.5)
-    "north": {"total_load_kw": 3511.7, "system_loss_kw": 58.1, "max_transformer_load_ratio_percent": 46.9},
+    # 2026-12-08 起南北統一平台基準 = 全校合計尖峰 2023-05-30 14:00 (networks/campus.py);原北 3511.7 / 58.1 / 46.9、南 1700.2 / 20.0 / 35.0
+    "north": {"total_load_kw": 3486.1, "system_loss_kw": 57.9, "max_transformer_load_ratio_percent": 40.9},
     # 南:2026-12-08 起改 EMS 電錶實測基準 (S3,全期系統尖峰 2022-09-15 19:00)
     # 南:2026-12-08 起 TR_H2 改用 H201 (H104 讀值含 MP1);原 1844.5 / 20.9 / 42.6
-    "south": {"total_load_kw": 1700.2, "system_loss_kw": 20.0, "max_transformer_load_ratio_percent": 35.0},
+    "south": {"total_load_kw": 1543.6, "system_loss_kw": 19.1, "max_transformer_load_ratio_percent": 25.6},
 }
+
+
+def test_campus_base_timestamp(client):
+    """平台基準時刻 = 全校合計尖峰:與 /api/campus/day-curve 一致;南北基準模型、meters、日曲線皆用同一時刻。"""
+    from networks.campus import CAMPUS_BASE_DAY, CAMPUS_BASE_HOUR, CAMPUS_BASE_TIMESTAMP
+    cd = client.get("/api/campus/day-curve").json()
+    day = next(d for d in cd["days"] if d["date"] == cd["default"])
+    assert (cd["default"], day["peak_hour"]) == (CAMPUS_BASE_DAY, CAMPUS_BASE_HOUR)
+    total = 0.0
+    for net in ("north", "south"):
+        assert client.get(f"/api/{net}/assets/meters").json()["base_timestamp"] == CAMPUS_BASE_TIMESTAMP
+        dash = client.get(f"/api/{net}/dashboard").json()
+        f = client.get(f"/api/{net}/scenario/forecast-day").json()
+        assert (f["date"], f["base_hour"]) == (CAMPUS_BASE_DAY, CAMPUS_BASE_HOUR)
+        assert abs(f["snapshots"][CAMPUS_BASE_HOUR]["total_load_kw"] - dash["total_load_kw"]) < 0.5
+        total += dash["total_load_kw"]
+    assert abs(total - day["peak_kw"]) < 1.0
 
 
 @pytest.mark.parametrize("nid", list(BASELINE))

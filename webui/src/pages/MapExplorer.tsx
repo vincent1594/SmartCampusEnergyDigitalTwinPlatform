@@ -190,14 +190,14 @@ export default function MapExplorer() {
         setDash(d); setPf(p); setBuildings(b); setTrafos(t); setGraph(g); setLoadedNet(net);
       })
       .catch((e) => { if (getNetwork() === net) setErr(String(e.message ?? e)); });
-    // base 已是尖峰日(北 3,512 kW 平滑後),不必覆蓋;僅載入 24h 快照供拖曳看各時段。
+    // base 已是平台基準時刻 (全校合計尖峰 2023-05-30 14:00),不必覆蓋;僅載入 24h 快照供拖曳看各時段。
     // 日曲線為加值功能(依賴 forecast):某些電網未備(如南電錶)時靜默略過,不讓整頁報錯。已快取則免抓。
     if (!dcached) {
       const seq0 = pickSeq.current;
       api.forecastDay().then((r) => {
-        dayCache.current[net] = { snapshots: r.snapshots, date: r.date, peakHour: r.peak_hour };
+        dayCache.current[net] = { snapshots: r.snapshots, date: r.date, peakHour: r.base_hour ?? r.peak_hour };   // 基準日 → 標記放在平台基準小時
         if (getNetwork() !== net || seq0 !== pickSeq.current) return;   // 期間已改選其他日期 (如全校基準日) → 不覆蓋
-        setDaySnapshots(r.snapshots); setDayDate(r.date); setDayPeakHour(r.peak_hour);
+        setDaySnapshots(r.snapshots); setDayDate(r.date); setDayPeakHour(r.base_hour ?? r.peak_hour);
       }).catch(() => { /* 日曲線不可用 → 不顯示拖曳時段,基準潮流照常 */ });
     }
   }, [currentNet]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -221,7 +221,7 @@ export default function MapExplorer() {
     api.forecastDay(date).then((r) => {
       otherDayCache.current[`${net}|${date}`] = r.snapshots;
       if (seq !== pickSeq.current || getNetwork() !== net) return;
-      apply(r.snapshots, r.date, r.peak_hour);
+      apply(r.snapshots, r.date, r.base_hour ?? r.peak_hour);
     }).catch((e) => { if (seq === pickSeq.current) { message.error(`日曲線載入失敗:${e.message ?? e}`); setDayLoading(false); } });
   };
   // 全校模式:目前電網的曲線一律對齊全校日期 + 全校合計尖峰小時 (北/南進入結果相同)

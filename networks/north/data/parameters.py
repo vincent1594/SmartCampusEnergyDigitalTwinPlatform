@@ -4,6 +4,8 @@ System Parameters and Constants for Campus Distribution Network
 
 import logging
 
+from networks.campus import CAMPUS_BASE_TIMESTAMP
+
 # ============================================================================
 # 系統基本參數
 # ============================================================================
@@ -114,8 +116,9 @@ def get_transformer_loss(trafo_type, capacity_kva):
 # 平台基準情境 (論文用的 S1 / S1.1 / S1.2 / S2 與占比/面積/分散係數法已移至 論文素材/程式,獨立執行)。
 # method: "ems" = EMS 實測各饋線 (平台基準)。
 SCENARIOS = {
-    "S0": {"period": "EMS實測尖峰日 2023/06/08 14:00 (抄表抖動平滑)", "method": "ems",
-           "timestamp": "2023-06-08 14:00", "pv_factor": 0.0},   # 全期實測尖峰 (平滑後 3,512 kW;原始逐時 4,220 為抖動高點);2023 實測不套 PV
+    # 平台基準 = 全校合計尖峰時刻 (networks/campus.py);北單網尖峰為 2023-06-08 14:00 (平滑後 3,512 kW)。2023 實測不套 PV
+    "S0": {"period": "全校合計尖峰 (EMS 實測、抄表抖動平滑)", "method": "ems",
+           "timestamp": CAMPUS_BASE_TIMESTAMP, "pv_factor": 0.0},
 }
 ACTIVE_SCENARIO = "S0"
 _sc = SCENARIOS[ACTIVE_SCENARIO]

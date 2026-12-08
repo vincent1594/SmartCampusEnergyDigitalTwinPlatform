@@ -272,6 +272,12 @@ def peak_day() -> str:
     return peak_timestamp().strftime("%Y-%m-%d")
 
 
+def base_timestamp() -> pd.Timestamp:
+    """平台基準時刻 = 全校合計尖峰 (networks/campus.py);南單網尖峰見 peak_timestamp()。"""
+    from networks.campus import CAMPUS_BASE_TIMESTAMP
+    return pd.Timestamp(CAMPUS_BASE_TIMESTAMP)
+
+
 def loads_at(timestamp) -> dict[str, float]:
     """該時刻各負載點 kW {LOAD_x: kw}。缺值的變壓器以 0 計並不拋錯 (呼叫端應選有資料的時刻)。"""
     ts = pd.Timestamp(timestamp)
@@ -309,7 +315,7 @@ def meter_table() -> list[dict]:
     from .network_structure import FEEDERS
     labels = meter_labels()
     tf = trafo_frame()
-    pk = peak_timestamp()
+    pk = base_timestamp()
     rows = []
     for vcb, v in FEEDERS.items():
         for sub in v.get("substations", []):

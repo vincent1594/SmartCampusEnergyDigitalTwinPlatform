@@ -129,8 +129,8 @@ export const api = {
   runScenario: (req: ScenarioRequest) => post<ScenarioComparison>(napi("/scenario/run"), req),
   planSimulate: (req: PlanSimulateRequest) => post<PlanSimulateResult>(napi("/scenario/plan-simulate"), req),
   // 日曲線 24h 快照:未指定日期 = 尖峰日 (北網有預算好的靜態檔,瞬間);指定日期或其餘網走 API
-  forecastDay: async (date?: string): Promise<{ date: string; peak_hour: number; snapshots: PowerFlowResult[] }> => {
-    type FD = { date: string; peak_hour: number; snapshots: PowerFlowResult[] };
+  forecastDay: async (date?: string): Promise<{ date: string; peak_hour: number; base_hour?: number | null; snapshots: PowerFlowResult[] }> => {
+    type FD = { date: string; peak_hour: number; base_hour?: number | null; snapshots: PowerFlowResult[] };
     if (date) return get<FD>(napi(`/scenario/forecast-day?date=${encodeURIComponent(date)}`));
     if (currentNetwork === "north") {
       try {
@@ -146,8 +146,8 @@ export const api = {
   campusDayCurve: () => get<{ default: string; days: DayOption[]; networks: string[] }>("/api/campus/day-curve"),
   forecastDayDatesOf: (net: string) => get<DayOptions>(`/api/${net}/scenario/forecast-day/dates`),
   // 指定電網某日 24h 快照 (全校雙曲線用);北網且為靜態檔那天 → 用靜態檔 (瞬間)
-  forecastDayOf: async (net: string, date: string): Promise<{ date: string; peak_hour: number; snapshots: PowerFlowResult[] }> => {
-    type FD = { date: string; peak_hour: number; snapshots: PowerFlowResult[] };
+  forecastDayOf: async (net: string, date: string): Promise<{ date: string; peak_hour: number; base_hour?: number | null; snapshots: PowerFlowResult[] }> => {
+    type FD = { date: string; peak_hour: number; base_hour?: number | null; snapshots: PowerFlowResult[] };
     if (net === "north") {
       try {
         const r = await fetch(asset("forecast-day.json"), { cache: "no-store" });

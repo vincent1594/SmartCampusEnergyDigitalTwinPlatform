@@ -153,4 +153,7 @@ def run_forecast_day(date: str | None = None, pv_factor: float | None = None) ->
             _forecast_cache[ck] = solve_net(base.model, net, idx)
         snaps.append(_forecast_cache[ck])
     peak_hour = max(range(24), key=lambda h: getattr(snaps[h], "total_load_kw", 0.0))
-    return {"date": date, "peak_hour": peak_hour, "snapshots": snaps}
+    # 平台基準日 → 回傳基準小時 (全校合計尖峰時刻;單網自己的尖峰小時可能不同,如南 15:00)
+    from networks.campus import CAMPUS_BASE_DAY, CAMPUS_BASE_HOUR
+    base_hour = CAMPUS_BASE_HOUR if date == CAMPUS_BASE_DAY else None
+    return {"date": date, "peak_hour": peak_hour, "base_hour": base_hour, "snapshots": snaps}
