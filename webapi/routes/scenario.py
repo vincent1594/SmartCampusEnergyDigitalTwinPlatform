@@ -43,6 +43,12 @@ def run_forecast(req: ForecastRequest) -> ScenarioComparison:
         raise HTTPException(status_code=400, detail=f"預測失敗:{exc}") from exc
 
 
+# 日曲線可選日期 (24h 皆有實測的日子;南電錶標示經清洗修正的日子)
+@router.get("/forecast-day/dates", dependencies=[Depends(require_capability("daycurve"))])
+def forecast_day_dates() -> dict:
+    return scenario_service.forecast_day_options()
+
+
 # 校園總攬日曲線:歷史尖峰最高日 24h 實測快照,回傳 {date, peak_hour, snapshots},前端拖曳即時切換面板
 @router.get("/forecast-day", dependencies=[Depends(require_capability("daycurve"))])
 def forecast_day(date: str | None = None, pv_factor: float | None = None) -> dict:

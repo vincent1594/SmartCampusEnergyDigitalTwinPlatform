@@ -147,3 +147,19 @@ def test_north_ems_smoothing_conserves_energy():
     def rough(s):
         return ((s - (s.shift(1) + s.shift(-1)) / 2).abs().resample("D").mean() / s.resample("D").mean()).median()
     assert rough(tot) < 0.1 < rough(raw.set_index("dt")[fc].sum(axis=1))
+
+
+@pytest.mark.parametrize("nid", ["north", "south"])
+def test_day_curve_dates(client, nid):
+    """日曲線可選日期:預設日在清單內;任選一個非預設日可算出 24 小時;清單外的日期回 400。"""
+    r = client.get(f"/api/{nid}/scenario/forecast-day/dates")
+    assert r.status_code == 200
+    d = r.json()
+    dates = [x["date"] for x in d["days"]]
+    assert d["default"] in dates and len(dates) > 60
+    other = dates[len(dates) // 3]
+    r = client.get(f"/api/{nid}/scenario/forecast-day", params={"date": other})
+    assert r.status_code == 200 and r.json()["date"] == other and len(r.json()["snapshots"]) == 24
+    day = next(x for x in d["days"] if x["date"] == other)
+    assert abs(max(s["total_load_kw"] for s in r.json()["snapshots"]) - day["peak_kw"]) < 2
+    assert client.get(f"/api/{nid}/scenario/forecast-day", params={"date": "2019-01-01"}).status_code == 400

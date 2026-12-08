@@ -113,8 +113,8 @@ def _read_ems():
 
 
 def get_feeder_kw(timestamp=DEFAULT_TIMESTAMP):
-    """回傳該時刻各饋線實測 kW {VCBx: kw}。"""
-    t = _read_ems()
+    """回傳該時刻各饋線實測 kW {VCBx: kw}。查全期 (2023/03–06),日曲線可選任一有資料日。"""
+    t = read_feeder_ems_all()
     row = t[t["dt"] == pd.Timestamp(timestamp)]
     if row.empty:
         raise ValueError(f"EMS 無此時刻: {timestamp}")

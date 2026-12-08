@@ -30,7 +30,7 @@ import type {
   TreeAnalysis,
   TreeTarget,
   VcbDetail,
-  VisitStats, MeterReport } from "./types";
+  VisitStats, MeterReport, DayOptions } from "./types";
 import { asset } from "../lib/asset";
 // 開發時用相對路徑 → 由 Vite proxy 轉到本機後端 (127.0.0.1:8126)。
 // 正式版讀 VITE_API_BASE_URL:Render(.env.production)= Render 後端;
@@ -127,9 +127,10 @@ export const api = {
   runScenario: (req: ScenarioRequest) => post<ScenarioComparison>(napi("/scenario/run"), req),
   runForecast: (req: ForecastRequest) => post<ScenarioComparison>(napi("/scenario/forecast"), req),
   planSimulate: (req: PlanSimulateRequest) => post<PlanSimulateResult>(napi("/scenario/plan-simulate"), req),
-  // 日曲線尖峰日 24h 快照:北網有預算好的靜態檔 (瞬間);其餘網走 API (未備則後端回 404)
-  forecastDay: async (): Promise<{ date: string; peak_hour: number; snapshots: PowerFlowResult[] }> => {
+  // 日曲線 24h 快照:未指定日期 = 尖峰日 (北網有預算好的靜態檔,瞬間);指定日期或其餘網走 API
+  forecastDay: async (date?: string): Promise<{ date: string; peak_hour: number; snapshots: PowerFlowResult[] }> => {
     type FD = { date: string; peak_hour: number; snapshots: PowerFlowResult[] };
+    if (date) return get<FD>(napi(`/scenario/forecast-day?date=${encodeURIComponent(date)}`));
     if (currentNetwork === "north") {
       try {
         // no-store:強制跳過瀏覽器快取,避免沿用舊版靜態檔(否則日曲線母線潮流吃到無 bus_flows 的舊資料)
@@ -139,6 +140,7 @@ export const api = {
     }
     return get<FD>(napi("/scenario/forecast-day"));
   },
+  forecastDayDates: () => get<DayOptions>(napi("/scenario/forecast-day/dates")),
   demand: (contractKw?: number, rate?: number) => {
     const q = new URLSearchParams();
     if (contractKw != null) q.set("contract_kw", String(contractKw));

@@ -1,11 +1,12 @@
-// 系統狀態 + KPI + 日負載曲線 + 告警統計 + 環境監測 的左欄面板。
+// 系統狀態 + KPI + 日負載曲線 + 環境監測 的左欄面板 (告警統計已移除,告警見「告警紀錄」頁)。
 // 主題自適應:dark = 戰情室發光版;light = 工作台白卡版。
 // 環境監測:Open-Meteo 免費即時資料(南臺科大座標),失敗回退示意值。
 import { CloudOutlined, DashboardOutlined, DeploymentUnitOutlined, FireOutlined, PercentageOutlined, ThunderboltOutlined } from "@ant-design/icons";
-import { Tag } from "antd";
+import { DatePicker, Tag, Tooltip } from "antd";
+import dayjs from "dayjs";
 import ReactECharts from "echarts-for-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { DashboardSummary, PowerFlowResult } from "../api/types";
+import type { DashboardSummary, DayOption, PowerFlowResult } from "../api/types";
 
 // 示意日負載曲線(形狀),於基準時點縮放對齊真實總負載
 const TREND_SHAPE = [1900, 1500, 1300, 1400, 2600, 3800, 4200, 4300, 4100, 3600, 2800, 2100, 1700];
@@ -73,7 +74,8 @@ function useEnv(): EnvData {
   return env;
 }
 
-export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curveDate, peakHour, selectedHour, onScrubHour, dayDev = false }: {
+export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curveDate, peakHour, selectedHour, onScrubHour, dayDev = false,
+  dayOptions, defaultDate, onPickDate, dayLoading = false }: {
   dash: DashboardSummary; pf: PowerFlowResult; dark?: boolean;
   daySnapshots?: PowerFlowResult[];            // 歷史尖峰日 24h 實測快照(供拖曳基準點)
   curveDate?: string;                          // 曲線所屬日期(歷史尖峰最高日)
@@ -81,7 +83,12 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
   selectedHour?: number | null;
   onScrubHour?: (hour: number) => void;
   dayDev?: boolean;                            // 此電網日負載曲線(尖峰預測)尚在開發中 → 標「開發中」而非永久「載入中」
+  dayOptions?: DayOption[];                    // 可選日期 (24h 皆有實測);未提供 → 不顯示日期選擇
+  defaultDate?: string;                        // 平台基準日 (全期尖峰日)
+  onPickDate?: (date: string) => void;
+  dayLoading?: boolean;                        // 切換日期後 24h 潮流計算中
 }) {
+  const dayMap = useMemo(() => new Map((dayOptions ?? []).map((d) => [d.date, d])), [dayOptions]);
   const C = dark
     ? { bg: "rgba(13,27,42,.55)", border: "#1b3a5b", text: "#cfe9ff", muted: "#5f86a8", accent: "#00e5ff" }
     : { bg: "#fff", border: "#eef1f5", text: "#2a2a2a", muted: "#8c8c8c", accent: "#1677ff" };
@@ -176,15 +183,6 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
   const maxTr = useMemo(() => pf.transformer_loadings.reduce<typeof pf.transformer_loadings[number] | null>(
     (a, b) => (a == null || b.load_ratio_percent > a.load_ratio_percent ? b : a), null), [pf]);
 
-  const alerts = useMemo(() => {
-    let warn = 0, note = 0;
-    const add = (r: number) => (r > 100 ? warn++ : note++);
-    pf.transformer_loadings.filter((t) => t.load_ratio_percent >= 80).forEach((t) => add(t.load_ratio_percent));
-    pf.feeder_loadings.filter((f) => f.load_ratio_percent >= 80).forEach((f) => add(f.load_ratio_percent));
-    pf.building_voltages.filter((b) => b.voltage_pu < 0.95).forEach(() => note++);
-    return { warn, note };
-  }, [pf]);
-
   const statusColor = dash.status === "OK" ? "#52c41a" : dash.status === "WARNING" ? "#faad14" : "#ff4d4f";
   const statusDesc = dash.status === "OK" ? "正常運轉" : dash.status === "WARNING" ? "需注意" : "異常";
 
@@ -233,13 +231,38 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
 
       {/* 日負載曲線 */}
       <div style={{ ...panel, flex: 1, minHeight: 90, display: "flex", flexDirection: "column" }}>
-        <div style={{ marginBottom: 4, display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-          <div style={{ color: C.muted, fontSize: 12 }}>日負載曲線
+        <div style={{ marginBottom: 4, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", columnGap: 6 }}>
+          <div style={{ color: C.muted, fontSize: 12, display: "flex", alignItems: "center", gap: 2, whiteSpace: "nowrap" }}>日負載曲線
             {dayDev && !real && <Tag color="orange" style={{ marginInlineStart: 4, fontSize: 10, fontWeight: 700 }}>開發中</Tag>}
-            {dayDate && !(dayDev && !real) && <span style={{ marginInlineStart: 4, opacity: 0.85 }}>· {dayDate}</span>}
+            {dayDate && !(dayDev && !real) && (dayOptions && onPickDate
+              ? <DatePicker size="small" variant="borderless" allowClear={false} inputReadOnly
+                  value={dayjs(dayDate)} format="YYYY-MM-DD" showNow={false}
+                  style={{ width: 112, padding: "0 4px" }}
+                  minDate={dayjs(dayOptions[0]?.date)} maxDate={dayjs(dayOptions[dayOptions.length - 1]?.date)}
+                  disabledDate={(d) => !dayMap.has(d.format("YYYY-MM-DD"))}
+                  onChange={(d) => d && onPickDate(d.format("YYYY-MM-DD"))}
+                  cellRender={(cur, info) => {
+                    if (info.type !== "date") return info.originNode;
+                    const o = dayMap.get(dayjs(cur).format("YYYY-MM-DD"));
+                    if (!o) return info.originNode;
+                    const tip = `尖峰 ${String(o.peak_hour).padStart(2, "0")}:00 · ${Math.round(o.peak_kw).toLocaleString()} kW${o.adjusted ? " · 資料經清洗修正" : ""}${o.date === defaultDate ? " · 全期尖峰日(平台基準)" : ""}`;
+                    return <Tooltip title={tip} mouseEnterDelay={0.3}><div style={{ position: "relative" }}>{info.originNode}
+                      {(o.adjusted || o.date === defaultDate) && <span style={{ position: "absolute", top: 1, right: 2, width: 5, height: 5, borderRadius: "50%", background: o.date === defaultDate ? "#f5222d" : "#fa8c16" }} />}
+                    </div></Tooltip>;
+                  }}
+                  renderExtraFooter={() => (
+                    <div style={{ fontSize: 11, color: "#888", lineHeight: 1.7, padding: "2px 0" }}>
+                      僅 24 小時皆有實測的日子可選 ({dayOptions.length} 天)
+                      <span style={{ marginInlineStart: 8 }}><span style={{ color: "#f5222d" }}>●</span> 全期尖峰日</span>
+                      {dayOptions.some((o) => o.adjusted) && <span style={{ marginInlineStart: 8 }}><span style={{ color: "#fa8c16" }}>●</span> 資料經清洗修正</span>}
+                      {defaultDate && dayDate !== defaultDate && <a style={{ marginInlineStart: 8 }} onClick={() => onPickDate(defaultDate)}>回尖峰日</a>}
+                    </div>)} />
+              : <span style={{ marginInlineStart: 4, opacity: 0.85 }}>· {dayDate}</span>)}
+            {dayLoading && <span style={{ fontSize: 10, color: C.accent }}>計算中…</span>}
+            {dayDate && dayMap.get(dayDate)?.adjusted && !dayLoading && <Tooltip title="此日 EMS 資料經清洗修正(補傳攤回/短斷線補值/內插),逐時形狀可信度較低"><Tag color="orange" style={{ fontSize: 10, margin: 0, lineHeight: "16px" }}>修正</Tag></Tooltip>}
           </div>
           {real
-            ? <div style={{ color: C.accent, fontSize: 10 }}>{pinLabel} · {Math.round(markVal)} kW · 拖曳切換</div>
+            ? <div style={{ color: C.accent, fontSize: 10, whiteSpace: "nowrap", marginInlineStart: "auto" }}>{pinLabel} · {Math.round(markVal)} kW · 拖曳切換</div>
             : dayDev
               ? null
               : onScrubHour
@@ -253,14 +276,6 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
               ? <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: C.muted, fontSize: 11, textAlign: "center", lineHeight: 1.6 }}>此電網日負載曲線<br /><b>開發中</b></div>
               : <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: C.muted, fontSize: 11 }}>載入中…</div>}
         </div>
-      </div>
-
-      {/* 告警統計 */}
-      <div style={{ ...panel, display: "flex", justifyContent: "space-around", textAlign: "center", padding: "10px 12px" }}>
-        <div><div style={{ color: C.muted, fontSize: 12 }}>告警統計</div><div style={{ fontSize: 24, fontWeight: 700, color: alerts.warn ? "#ff4d4f" : "#52c41a" }}>{alerts.warn + alerts.note}</div></div>
-        <div style={{ borderLeft: `1px solid ${C.border}` }} />
-        <div><div style={{ color: "#faad14", fontSize: 12 }}>⚠ 警告</div><div style={{ fontSize: 20, color: C.text }}>{alerts.warn}</div></div>
-        <div><div style={{ color: "#1677ff", fontSize: 12 }}>● 注意</div><div style={{ fontSize: 20, color: C.text }}>{alerts.note}</div></div>
       </div>
 
       {/* 環境監測:PV 導向(Open-Meteo 即時日照/氣溫/雲量 + 估算模組溫度) */}

@@ -86,3 +86,10 @@ def meter_report() -> dict:
 def meter_label_of(trafo: str) -> str | None:
     from networks.south.data.meter_loads import meter_label_of as _m
     return _m(trafo)
+
+
+def day_options() -> list[dict]:
+    """日負載曲線可選日期:24 小時皆有實測的日子。adjusted=該日資料經清洗修正 (補傳攤回/短斷線補值/內插)。"""
+    from networks.north.provider import _day_options
+    from networks.south.data.meter_loads import quality_report, system_total
+    return _day_options(system_total(), set(quality_report()["adjusted_days"]))

@@ -549,3 +549,7 @@ export interface MeterReport {
     adjusted_day_count: number;
   };
 }
+
+// 日負載曲線可選日期 (GET /api/{net}/scenario/forecast-day/dates)
+export interface DayOption { date: string; peak_kw: number; peak_hour: number; adjusted: boolean }
+export interface DayOptions { default: string; days: DayOption[] }

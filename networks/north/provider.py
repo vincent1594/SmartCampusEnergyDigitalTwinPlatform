@@ -51,3 +51,23 @@ def loads_at(timestamp: str, pv_factor: float = 0.0) -> dict[str, float]:
     """該時刻各負載點 kW (EMS 饋線實測按權重分配,含 PV 還原)。"""
     from networks.north.data.ems_loads import compute_ems_loads
     return compute_ems_loads(timestamp, pv_factor)
+
+
+def day_options() -> list[dict]:
+    """日負載曲線可選日期:24 小時皆有實測的日子 → [{date, peak_kw, peak_hour, adjusted}]。
+    北電錶資料無缺漏/停擺,adjusted 一律 False (僅做抄表抖動平滑)。"""
+    from networks.north.data.ems_loads import read_feeder_ems_all
+    fc = [f"VCB{i}" for i in range(1, 12)]
+    tot = read_feeder_ems_all().set_index("dt")[fc].sum(axis=1, min_count=len(fc))
+    return _day_options(tot, set())
+
+
+def _day_options(tot, adjusted: set) -> list[dict]:
+    out = []
+    for day, s in tot.groupby(tot.index.normalize()):
+        if len(s) != 24 or s.isna().any():
+            continue
+        d = day.strftime("%Y-%m-%d")
+        out.append({"date": d, "peak_kw": round(float(s.max()), 1), "peak_hour": int(s.idxmax().hour),
+                    "adjusted": d in adjusted})
+    return out
