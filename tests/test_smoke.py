@@ -61,3 +61,21 @@ def test_powerflow_regression(client, nid):
     pf = client.get(f"/api/{nid}/powerflow").json()
     for key, expected in BASELINE[nid].items():
         assert pf[key] == pytest.approx(expected, rel=0.02), f"{nid}.{key}: {pf[key]} vs 基準 {expected}"
+
+
+def test_tree_analysis(client):
+    """決策樹行事曆分析:北網可用、結構完整、決策樹優於「只分上課日」基準;南網未開放。"""
+    r = client.get("/api/north/tree")
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["n_days"] > 100
+    assert d["tree"]["split"] and d["rules"]
+    tree, base, _ = (m["r2"] for m in d["metrics"])
+    assert tree > base
+    assert sum(i["importance"] for i in d["importances"]) == pytest.approx(1.0, abs=1e-3)
+    assert {e["event"] for e in d["effects"]} >= {"期中考週", "期末考週", "週日"}
+
+    r = client.get("/api/north/tree", params={"target": "evening", "feeder": "VCB3", "depth": 2, "semweek": False})
+    assert r.status_code == 200
+    assert client.get("/api/north/tree", params={"feeder": "XX"}).status_code == 400
+    assert client.get("/api/south/tree").status_code == 404

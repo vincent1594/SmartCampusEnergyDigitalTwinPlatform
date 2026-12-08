@@ -13,7 +13,7 @@ NETWORK_ID = "south"
 DISPLAY_NAME = "南電錶"
 
 # 南電錶負載仍為佔位、無 EMS/XGB → 初期僅開模型可直接導出的功能;
-# 需量/EUI/歷史/預測待實測資料到位再加入 CAPABILITIES。
+# 需量/EUI/決策樹分析/預測待實測資料到位再加入 CAPABILITIES。
 CAPABILITIES = {
     "dashboard", "topology", "powerflow", "assets", "buildings", "scenario",
 }

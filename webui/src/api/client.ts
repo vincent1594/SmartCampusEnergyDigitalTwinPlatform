@@ -13,7 +13,6 @@ import type {
   FeedbackResult,
   MyFeedback,
   FeederDetail,
-  HistoryReport,
   MonthlyBill,
   TariffInfo,
   PowerFlowResult,
@@ -28,6 +27,8 @@ import type {
   TransformerDetail,
   TransformerRisk,
   TransformerSpec,
+  TreeAnalysis,
+  TreeTarget,
   VcbDetail,
   VisitStats,
 } from "./types";
@@ -161,7 +162,10 @@ export const api = {
     return get<ContractOptimization>(napi(`/demand/optimize${s ? `?${s}` : ""}`));
   },
   eui: (year?: number) => get<EUIReport>(napi(`/eui${year ? `?year=${year}` : ""}`)),
-  history: () => get<HistoryReport>(napi("/history")),
+  tree: (target: TreeTarget, feeder: string, depth: number, semweek: boolean) => {
+    const q = new URLSearchParams({ target, feeder, depth: String(depth), semweek: String(semweek) });
+    return get<TreeAnalysis>(napi(`/tree?${q.toString()}`));
+  },
   tariff: () => get<TariffInfo>(napi("/demand/tariff")),
   bill: (req: BillRequest) => post<MonthlyBill>(napi("/demand/bill"), req),
   // ── 以下為全域端點 (不帶網路) ──

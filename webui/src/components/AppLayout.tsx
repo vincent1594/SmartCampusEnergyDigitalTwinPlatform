@@ -1,7 +1,7 @@
 import {
-  AlertOutlined, AppstoreOutlined, BarChartOutlined, DashboardOutlined,
+  AlertOutlined, ApartmentOutlined, AppstoreOutlined, BarChartOutlined, DashboardOutlined,
   DownOutlined, EnvironmentOutlined, FileTextOutlined, FundProjectionScreenOutlined,
-  HomeOutlined, LineChartOutlined, SafetyCertificateOutlined, SunOutlined, ThunderboltOutlined, UserOutlined,
+  HomeOutlined, SafetyCertificateOutlined, SunOutlined, ThunderboltOutlined, UserOutlined,
 } from "@ant-design/icons";
 import { Layout, Menu, Popover, Space, message } from "antd";
 import { useEffect } from "react";
@@ -19,7 +19,7 @@ const topNav = [
   { key: "/microgrid", label: "微電網" },
   { key: "/scenario", label: "規劃模擬" },
   { key: "/demand", label: "能源管理" },
-  { key: "/history", label: "歷史趨勢" },
+  { key: "/tree", label: "決策樹分析" },
   { key: "/alarms", label: "告警紀錄" },
   { key: "/report", label: "報表匯出" },
   { key: "/verify", label: "驗證中心" },
@@ -29,7 +29,7 @@ const topIcon: Record<string, ReactNode> = {
   "/": <DashboardOutlined />, "/map": <EnvironmentOutlined />, "/buildings": <HomeOutlined />,
   "/assets": <AppstoreOutlined />, "/scenario": <FundProjectionScreenOutlined />,
   "/demand": <ThunderboltOutlined />, "/microgrid": <SunOutlined />, "/eui": <BarChartOutlined />,
-  "/history": <LineChartOutlined />, "/alarms": <AlertOutlined />, "/report": <FileTextOutlined />,
+  "/tree": <ApartmentOutlined />, "/alarms": <AlertOutlined />, "/report": <FileTextOutlined />,
   "/verify": <SafetyCertificateOutlined />,
 };
 

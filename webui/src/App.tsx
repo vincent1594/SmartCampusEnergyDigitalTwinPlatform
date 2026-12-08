@@ -16,7 +16,7 @@ const BuildingExplorer = lazy(() => import("./pages/BuildingExplorer"));
 const CampusMapPage = lazy(() => import("./pages/CampusMapPage"));
 const DemandManagement = lazy(() => import("./pages/DemandManagement"));
 const EnergyIntensity = lazy(() => import("./pages/EnergyIntensity"));
-const HistoryTrends = lazy(() => import("./pages/HistoryTrends"));
+const TreeAnalysis = lazy(() => import("./pages/TreeAnalysis"));
 const Microgrid = lazy(() => import("./pages/Microgrid"));
 const Report = lazy(() => import("./pages/Report"));
 const Scenario = lazy(() => import("./pages/Scenario"));
@@ -62,7 +62,7 @@ export default function App() {
                 <Route path="/demand" element={<DemandManagement />} />
                 <Route path="/microgrid" element={<Microgrid />} />
                 <Route path="/eui" element={<EnergyIntensity />} />
-                <Route path="/history" element={<HistoryTrends />} />
+                <Route path="/tree" element={<TreeAnalysis />} />
                 <Route path="/alarms" element={<Alarms />} />
                 <Route path="/report" element={<Report />} />
                 <Route path="/verify" element={<VerificationCenter />} />
