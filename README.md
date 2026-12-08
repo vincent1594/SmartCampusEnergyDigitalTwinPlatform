@@ -15,6 +15,7 @@ SmartCampusEnergyDigitalTwinPlatform/
 │
 ├── networks/                  # ⚡ 電網模型 (每網一個獨立套件,單一來源)
 │   ├── registry.py            # 電網註冊表:webapi 依 network_id 取 provider
+│   ├── asset_register.py      # 設備主檔 CSV 共用載入器 + 一致性檢查 (南北共用)
 │   ├── north/                 # 北電錶 (X棟受電,12 VCB)
 │   │   ├── provider.py        # 對外介面:FEEDERS / build_net() / run_power_flow()
 │   │   ├── assets/            # 🗂️ 設備主檔 CSV (饋線/變電站/變壓器/負載/電容/建物/微電網,可用 Excel 編輯;欄位說明見 assets/README.md)
@@ -31,7 +32,8 @@ SmartCampusEnergyDigitalTwinPlatform/
 │   │   └── dataset/           # ems_feeders_hourly.csv (+ .meta.json):EMS 各饋線逐時原始值 (2023/03–06)
 │   └── south/                 # 南電錶 (H1 MVCB 受電,6 VCB / 14 台變壓器)
 │       ├── provider.py  models/  analysis/
-│       ├── data/meter_map.py  # 單線圖 ⇄ EMS 電錶對應 (唯一真相來源)
+│       ├── assets/            # 🗂️ 設備主檔 + 電錶對應 CSV (meters / trafo_meters;欄位說明見 assets/README.md)
+│       ├── data/meter_map.py  # 單線圖 ⇄ EMS 電錶對應 (由 assets/meters.csv、trafo_meters.csv 載入)
 │       ├── data/meter_loads.py # 電錶讀取 + 清洗 (斷線/補傳/離群/H201 離線暫代) + 抖動平滑
 │       └── dataset/           # meters_hourly.csv (+ .meta.json):17 支電錶逐時原始值 (2022/08–2023/09)
 │
@@ -115,7 +117,7 @@ Q_i = P_i × tan(arccos(pf_i))                         ← pf 為各台運轉功
 > **虛功 Q 非實測**:EMS 只有 kW,各負載點 Q 由 Excel 運轉功因推算(含部分棟「自然功因」如 R 棟 0.59 + 現場電容);
 > 字卡「台電購入虛功」= 進線端電容補償後的 Q,與「系統總功因」同一計費點。
 
-- 負載原值(各台平均負載、功因)存於 `networks/north/assets/loads.csv`(南:`networks/south/data/load_data.py`),不被縮放覆寫。
+- 負載原值(各台平均負載、功因)存於 `networks/<north|south>/assets/loads.csv`,不被縮放覆寫。
 - 已對應變壓器之並聯電容折入運轉功因;少數未對應/歧義負載沿用估計值(報告會標註)。
 - **微電網棟 (D、Z)**:照上式扣完 PV 後,`network_builder` 再把 PV 加回負載(= 實際用電),
   改由太陽能發電設備 (sgen) 供給 → 母線淨功率 = 用電 − PV,且看得到發電量。L/M/P 的 PV 從負載淨扣。
@@ -202,8 +204,8 @@ Q_i = P_i × tan(arccos(pf_i))                         ← pf 為各台運轉功
 | 改情境/負載目標 | 編輯 `networks/<north\|south>/data/parameters.py` 的 `SCENARIOS` |
 | 改電壓規範 | 改 `VOLTAGE_LIMIT_MIN/MAX` |
 | 改變壓器損耗 | 改 `TRANSFORMER_LOSS_TABLE` |
-| 改負載/功因 | 北:改 `networks/north/assets/loads.csv`(Excel 可開);南:改 `networks/south/data/load_data.py` |
-| 改電網拓撲 / 設備 | 北:改 `networks/north/assets/*.csv`(欄位見 `assets/README.md`,跑測試會做一致性檢查);南:改 `networks/south/data/network_structure.py`;並同步 `docs/SLD/` |
+| 改負載/功因 | 改 `networks/<north\|south>/assets/loads.csv`(Excel 可開) |
+| 改電網拓撲 / 設備 / 電錶對應 | 改 `networks/<north\|south>/assets/*.csv`(欄位見各 `assets/README.md`,跑測試會做一致性檢查;共用載入器 `networks/asset_register.py`),並同步 `docs/SLD/` |
 | 改微電網設備 | 改 `networks/north/data/der.py`(網站、地圖徽章、供電路徑自動跟著變) |
 | 跑測試 | `python -m pytest tests -q`(與 CI 相同) |
 | 刻意改模型後更新基準 | 改 `tests/test_smoke.py` 的 `BASELINE` 數值 |
