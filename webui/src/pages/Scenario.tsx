@@ -69,10 +69,9 @@ export default function Scenario() {
   const [fd, setFd] = useState<string>();
   const [fdM, setFdM] = useState<number | null>(null);
 
-  // 分散式電源 (what-if 新增太陽能 / 儲能,接在變壓器二次側)
-  type DerKind = "pv" | "dis" | "chg";
-  const [ders, setDers] = useState<{ id: number; kind: DerKind; trafo: string; kw: number }[]>([]);
-  const [derKind, setDerKind] = useState<DerKind>("pv");
+  // 分散式電源 (what-if,接在變壓器二次側):單一時刻只看功率 → 一個帶正負號的 kW
+  // 正 = 發電 / 放電 (太陽能、儲能放電),負 = 充電 (多用電);太陽能與儲能的差別 (日照、電量) 待 24 小時潮流
+  const [ders, setDers] = useState<{ id: number; trafo: string; kw: number }[]>([]);
   const [derTrafo, setDerTrafo] = useState<string>();
   const [derKw, setDerKw] = useState<number | null>(100);
   const [pfTab, setPfTab] = useState<"load" | "trafo" | "feeder" | "der">("load");
@@ -181,7 +180,7 @@ export default function Scenario() {
     }
     if (tr && trKva != null) req.transformer_capacities = { [tr]: trKva };
     if (fd && fdM != null) req.feeder_lengths = { [fd]: fdM };
-    if (ders.length) req.ders = ders.map((d) => ({ kind: d.kind === "pv" ? "pv" : "ess", transformer_id: d.trafo, p_kw: d.kind === "chg" ? -d.kw : d.kw }));
+    if (ders.length) req.ders = ders.map((d) => ({ kind: d.kw >= 0 ? "pv" : "ess", transformer_id: d.trafo, p_kw: d.kw }));
     setRunning(true);
     api.runScenario(req).then((c) => { setCmp(c); setScenario(c.scenario, "whatif", currentNet, "情境模擬"); }).catch((e) => message.error(String(e.message ?? e))).finally(() => setRunning(false));
   };
@@ -299,13 +298,12 @@ export default function Scenario() {
         {mode === "scenario" && (() => {
           const trafoOpts = trafos.map((t) => ({ value: t.id, label: `${t.name}（${t.capacity_kva}kVA）` }));
           const trName = (id: string) => trafos.find((t) => t.id === id)?.name ?? id;
-          const DK = { pv: { label: "太陽能", color: "gold" }, dis: { label: "儲能放電", color: "green" }, chg: { label: "儲能充電", color: "blue" } } as const;
           const chips: { key: string; text: string; tab: typeof pfTab; clear: () => void }[] = [];
           if (Math.round(total) !== Math.round(base.total_load_kw)) chips.push({ key: "tot", text: `總負載 ${Math.round(total)} kW`, tab: "load", clear: () => setTotal(base.total_load_kw) });
           if (zone && zoneKw != null) chips.push({ key: "zone", text: `${zone}棟 ${Math.round(zoneKw)} kW`, tab: "load", clear: () => { setZone(undefined); setZoneKw(null); } });
           if (tr && trKva != null) chips.push({ key: "tr", text: `${trName(tr)} ${trKva} kVA`, tab: "trafo", clear: () => { setTr(undefined); setTrKva(null); } });
           if (fd && fdM != null) chips.push({ key: "fd", text: `${feeders.find((f) => f.id === fd)?.name ?? fd} ${Math.round(fdM)} m`, tab: "feeder", clear: () => { setFd(undefined); setFdM(null); } });
-          for (const d of ders) chips.push({ key: `d${d.id}`, text: `${DK[d.kind].label} ${d.kw} kW @${trName(d.trafo)}`, tab: "der", clear: () => setDers((x) => x.filter((y) => y.id !== d.id)) });
+          for (const d of ders) chips.push({ key: `d${d.id}`, text: `${d.kw > 0 ? "+" : ""}${d.kw} kW @${trName(d.trafo)}`, tab: "der", clear: () => setDers((x) => x.filter((y) => y.id !== d.id)) });
           const lbl = { color: "#888", fontSize: 12, margin: "6px 0 2px" } as const;
           return (
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -340,19 +338,17 @@ export default function Scenario() {
                   <InputNumber size="small" style={{ width: "100%" }} addonAfter="m" min={0} value={fdM} onChange={setFdM} disabled={!fd} placeholder="長度 m" />
                 </>)}
                 {pfTab === "der" && (<>
-                  <Segmented block size="small" value={derKind} onChange={(v) => setDerKind(v as DerKind)} style={{ marginTop: 4 }}
-                    options={[{ label: "☀ 太陽能", value: "pv" }, { label: "🔋 放電", value: "dis" }, { label: "🔌 充電", value: "chg" }]} />
                   <div style={lbl}>位置(變壓器二次側)<span style={{ color: "#bbb" }}> · 或點地圖建物</span></div>
                   <Select size="small" style={{ width: "100%", marginBottom: 4 }} placeholder="選變壓器" showSearch optionFilterProp="label"
                     value={derTrafo} onChange={setDerTrafo} options={trafoOpts} />
                   <div style={{ display: "flex", gap: 6 }}>
-                    <InputNumber size="small" style={{ flex: 1 }} addonAfter="kW" min={1} max={5000} value={derKw} onChange={setDerKw}
-                      placeholder={derKind === "pv" ? "該時刻發電" : derKind === "dis" ? "放電功率" : "充電功率"} />
+                    <InputNumber size="small" style={{ flex: 1 }} addonAfter="kW" min={-5000} max={5000} value={derKw} onChange={setDerKw} placeholder="功率 kW" />
                     <Button size="small" disabled={!derTrafo || !derKw}
-                      onClick={() => { setDers((x) => [...x, { id: Date.now(), kind: derKind, trafo: derTrafo!, kw: derKw! }]); }}>加入</Button>
+                      onClick={() => { setDers((x) => [...x, { id: Date.now(), trafo: derTrafo!, kw: derKw! }]); }}>加入</Button>
                   </div>
                   <div style={{ color: "#aaa", fontSize: 11, lineHeight: 1.5, marginTop: 4 }}>
-                    填基準時刻的實際出力;只算該時刻功率,不檢查儲能電量(kWh)。
+                    <b>正</b> = 發電 / 放電(太陽能、儲能放電),<b>負</b> = 充電(多用電)。
+                    單一時刻只看功率;太陽能與儲能的差別(日照、電量)待 24 小時潮流。
                   </div>
                 </>)}
               </div>
