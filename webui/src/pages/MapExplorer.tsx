@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Segmented, Spin, Tag, message, type TableColumnsType } from "antd";
+import { Alert, Button, Card, Segmented, Spin, Tag, Tooltip, message, type TableColumnsType } from "antd";
 import Table from "../components/ResizableTable";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -64,7 +64,7 @@ const GUIDE_KEY = "bg_guide_seen_v2";
 export default function MapExplorer() {
   const navigate = useNavigate();
   const { focus, setFocus } = useFocus();
-  const { scenario: rawScenario, scenarioKind: rawKind, scenarioNet, setScenario } = useActiveScenario();
+  const { whatif, time: timeScen, setScenario, clearTime } = useActiveScenario();
   const { dark } = useTheme();
   const [centerView, setCenterView] = useState<"map" | "single" | "bus">("map");
   const [dash, setDash] = useState<DashboardSummary>();
@@ -84,8 +84,9 @@ export default function MapExplorer() {
   const [currentNet, setCurrentNet] = useState(getNetwork());   // 當前電網 (state → 切換不刷頁,觸發重抓資料重繪)
   const [loadedNet, setLoadedNet] = useState(getNetwork());     // 作用中系統「已完成載入」的電網 (pf/buildings 對應誰);切換瞬間 ≠ currentNet → 暫不採用即時著色,避免沿用上一網殘留閃動
   const srcLetter = SOURCE_LETTER_BY_NET[currentNet] ?? null;   // 當前網受電站字母 (北 X / 南 H1)
-  // 分別連動:情境僅在其所屬電網生效;跨網檢視時視為現況,避免北電網的模擬套到南電網總覽(切回原網即重現)。
-  const scenario = rawScenario && scenarioNet === currentNet ? rawScenario : null;
+  // 分別連動:每個電網各有一格規劃模擬 (whatif) 與時段檢視 (time);本網 whatif 優先 (拖曳曲線不洗掉模擬)。
+  const myWhatif = whatif[currentNet];
+  const scenario = myWhatif?.result ?? timeScen[currentNet] ?? null;
   // 地圖恆顯示南北所有建物;點他系統建物即自動切到該系統。ovData = 各系統 base 潮流(供「非作用中」系統著色)。
   // trafos:右欄「校園供電總覽」合計南北兩系統用。
   const [ovData, setOvData] = useState<Record<string, { buildings: BuildingSummary[]; pf: PowerFlowResult; trafos: TransformerDetail[] }>>({});
@@ -156,6 +157,9 @@ export default function MapExplorer() {
     const t = campusHour - lo;
     return t > 0.0001 ? lerpSnap(otherSnaps[lo], otherSnaps[hi], t) : otherSnaps[lo];
   }, [campusMode, otherSnaps, campusHour]);
+  // 他網有效結果:規劃模擬優先 (分別連動),否則同一時刻的實測 (全校模式)
+  const otherWhatif = otherNet ? whatif[otherNet] : undefined;
+  const otherEff = otherWhatif?.result ?? otherLive;
   // 全校模式只開放兩網皆有完整實測的日子
   const campusDays = campusMode && campusOpts ? campusOpts.days : dayOpts?.days;
 
@@ -164,7 +168,7 @@ export default function MapExplorer() {
     const net = currentNet;
     setErr(undefined); setSelectedHour(null);
     // 切網只清「時段檢視」(隨拖曳、綁定 selectedHour);規劃模擬(whatif)保留 → 切回原網仍連動。
-    if (rawKind === "time") setScenario(null);
+    clearTime();
     const cached = netCache.current[net];
     if (cached) { setDash(cached.dash); setPf(cached.pf); setBuildings(cached.buildings); setTrafos(cached.trafos); setGraph(cached.graph); setLoadedNet(net); }
     const dcached = dayCache.current[net];
@@ -205,7 +209,7 @@ export default function MapExplorer() {
     const apply = (snaps: PowerFlowResult[], d: string, ph: number) => {
       setDaySnapshots(snaps); setDayDate(d); setDayPeakHour(ph);
       const h = hour === "peak" ? ph : hour;
-      if (h == null) { setSelectedHour(null); setScenario(null); }
+      if (h == null) { setSelectedHour(null); setScenario(null, "time", net); }
       else { setSelectedHour(h); setScenario(snaps[h] ?? null, "time", net); }
       setDayLoading(false);
     };
@@ -251,7 +255,7 @@ export default function MapExplorer() {
     pickSeq.current++; setDayLoading(false);
     const base = dayCache.current[currentNet];
     if (base && !isBaseDay) { setDaySnapshots(base.snapshots); setDayDate(base.date); setDayPeakHour(base.peakHour); }
-    setSelectedHour(null); setScenario(null);
+    setSelectedHour(null); setScenario(null, "time", currentNet);
   };
 
   // 連續拖曳日曲線基準點(hour 可為小數)→ 相鄰兩小時快照內插 → 灌入情境覆蓋通道,全面板平滑即時連動
@@ -311,7 +315,7 @@ export default function MapExplorer() {
     for (const net of ids) {
       const d = ovData[net];
       if (!d) continue;
-      const result = net === currentNet && live ? live : (net === otherNet && otherLive ? otherLive : d.pf);
+      const result = net === currentNet && live ? live : (net === otherNet && otherEff ? otherEff : d.pf);
       const ratioById = new Map(result?.transformer_loadings.map((t) => [t.transformer_id, t.load_ratio_percent]) ?? []);
       for (const b of d.buildings) {
         const L = buildingLetter(b.id);
@@ -326,12 +330,12 @@ export default function MapExplorer() {
       if (src) { if (net === currentNet) active.add(src); if (!seen.has(src)) { const mk = { letter: src, name: `受電站(${src}棟)`, ratio: null, net }; seen.set(src, mk); out.push(mk); } }
     }
     return { allMarkers: out, repByLetterAll: rep, activeLetters: active };
-  }, [ovData, networks, currentNet, loadedNet, scenario, pf, otherNet, otherLive]);
+  }, [ovData, networks, currentNet, loadedNet, scenario, pf, otherNet, otherEff]);
 
   // 右欄「校園供電總覽」= 南北兩系統合計 (ovData 為各系統 base 資料)
   const overview = useMemo(() => (networks.length ? networks.map((n) => n.id) : Object.keys(ovData))
     .filter((net) => ovData[net]).map((net) => ({ net, buildings: ovData[net].buildings, trafos: ovData[net].trafos,
-      live: net === otherNet ? otherLive : undefined })), [networks, ovData, otherNet, otherLive]);
+      live: net === otherNet ? otherEff : undefined })), [networks, ovData, otherNet, otherEff]);
   // 總覽點到他系統的設備/建物 → 先切換電網再聚焦 (切換不刷頁)
   const pickOverview = (net: string, f: NonNullable<typeof focus>) => {
     if (net !== currentNet) { setNetwork(net); setCurrentNet(net); }
@@ -475,8 +479,8 @@ export default function MapExplorer() {
   // 他網同時刻快照未就緒 (載入中 / 該日無資料) → 退回目前電網並於狀態列標示。
   // (位於 early return 之後 → 不可用 hook;計算量小,每次 render 直接算)
   const campusKpi = (() => {
-    if (!campusMode || !otherLive || !effDash || !effPf || loadedNet !== currentNet || !otherNet) return null;
-    const b = otherLive;
+    if (!campusMode || !otherEff || !effDash || !effPf || loadedNet !== currentNet || !otherNet) return null;
+    const b = otherEff;
     const rank = (s: string) => (s === "ERROR" ? 2 : s === "WARNING" ? 1 : 0);
     const aMin = effDash.min_voltage_pu <= b.min_voltage_pu;
     const dashC: DashboardSummary = {
@@ -543,7 +547,8 @@ export default function MapExplorer() {
             second: { label: NET_COLOR[otherNet]?.label ?? otherNet, color: NET_COLOR[otherNet]?.[dark ? "dark" : "light"] ?? "#d46b08",
               snapshots: otherSnaps, loading: otherLoading, missing: !!otherOpts && !otherHasDay },
             yOptions: [...(dayOpts?.days ?? []), ...(otherOpts?.days ?? [])],
-          } : undefined} />
+          } : undefined}
+          simKw={{ primary: myWhatif?.result.total_load_kw, second: campusMode ? otherWhatif?.result.total_load_kw : undefined }} />
       </div>
 
       {/* 中:地圖 / 單線圖 切換 */}
@@ -575,7 +580,11 @@ export default function MapExplorer() {
               ? (!atBase
                   ? <Tag color="cyan">🕒 {(campusMode ? dayDate !== campusOpts?.default : !isBaseDay) && `${dayDate} `}{String(Math.round(selectedHour)).padStart(2, "0")}:00 · <a onClick={clearHour}>還原基準</a></Tag>
                   : null)
-              : scenario && <Tag color="orange">模擬情境 <a onClick={() => setScenario(null)}>還原現況</a></Tag>}</span>
+              : null}
+            {netIds.filter((id) => whatif[id] && (id === currentNet || campusMode)).map((id) => (
+              <Tooltip key={id} title={`${NET_COLOR[id]?.label ?? id}電錶套用規劃模擬:KPI/地圖/焦點以模擬結果顯示;拖曳日曲線不影響此網`}>
+                <Tag color="orange">{NET_COLOR[id]?.label ?? id}:模擬{whatif[id].label ? `(${whatif[id].label})` : ""} <a onClick={() => setScenario(null, "whatif", id)}>還原現況</a></Tag>
+              </Tooltip>))}</span>
           <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
             {!editing && (
               <Segmented size="small" value={centerView} onChange={(v) => setCenterView(v as "map" | "single" | "bus")}
