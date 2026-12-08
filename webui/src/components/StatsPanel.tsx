@@ -7,6 +7,7 @@ import dayjs from "dayjs";
 import ReactECharts from "echarts-for-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DashboardSummary, DayOption, PowerFlowResult } from "../api/types";
+import { buildingLetter } from "../lib/campusPositions";
 
 // 示意日負載曲線(形狀),於基準時點縮放對齊真實總負載
 const TREND_SHAPE = [1900, 1500, 1300, 1400, 2600, 3800, 4200, 4300, 4100, 3600, 2800, 2100, 1700];
@@ -44,6 +45,14 @@ const LAT = 22.9925, LON = 120.2255;
 const CO2_EF = 0.494;
 
 // PV 導向環境:即時氣溫、雲量、日照(GHI),並估算模組溫度
+// 最低電壓建物 → 棟別代號 (南北一致:LOAD_C → C棟、LOAD_H1_2 → H1棟);找不到對應 ID 時沿用名稱 (全校模式已預先組好「南·H1棟」)
+const bldCode = (pf: PowerFlowResult) => {
+  const n = pf.min_voltage_building_name;
+  if (!n) return undefined;
+  const b = pf.building_voltages.find((x) => x.building_name === n);
+  return b ? `${buildingLetter(b.building_id)}棟` : n;
+};
+
 // 圖例色塊 (雙曲線):色塊表身分,數字仍用文字色
 const Swatch = ({ c }: { c: string }) => <span style={{ display: "inline-block", width: 10, height: 3, borderRadius: 2, background: c, marginInlineStart: 4 }} />;
 
@@ -78,7 +87,7 @@ function useEnv(): EnvData {
 }
 
 export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curveDate, peakHour, selectedHour, onScrubHour, dayDev = false,
-  dayOptions, defaultDate, onPickDate, dayLoading = false, dual }: {
+  dayOptions, defaultDate, onPickDate, dayLoading = false, dual, kpiScope }: {
   dash: DashboardSummary; pf: PowerFlowResult; dark?: boolean;
   daySnapshots?: PowerFlowResult[];            // 歷史尖峰日 24h 實測快照(供拖曳基準點)
   curveDate?: string;                          // 曲線所屬日期(歷史尖峰最高日)
@@ -90,6 +99,7 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
   defaultDate?: string;                        // 平台基準日 (全期尖峰日)
   onPickDate?: (date: string) => void;
   dayLoading?: boolean;                        // 切換日期後 24h 潮流計算中
+  kpiScope?: string;                           // KPI 範圍標示 (全校模式:「全校 北+南」)
   // 全校雙曲線:另一電網同一天曲線疊上 (共用基準點);yOptions = 他網可選日 (Y 軸固定刻度取兩網最大)
   dual?: {
     primary: { label: string; color: string };
@@ -252,6 +262,7 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
           <span style={{ width: 10, height: 10, borderRadius: "50%", background: statusColor, animation: "bgPulse 1.8s ease-in-out infinite", boxShadow: `0 0 8px ${statusColor}` }} />
           <span style={{ color: C.muted, fontSize: 12, letterSpacing: 0.5 }}>系統狀態</span>
           <span style={{ fontSize: 21, fontWeight: 800, textShadow: dark ? `0 0 14px ${statusColor}99` : "none", color: statusColor, lineHeight: 1 }}>{dash.status}</span>
+          {kpiScope && <Tag color={kpiScope.startsWith("全校") ? "blue" : "default"} style={{ margin: 0, fontSize: 10, lineHeight: "16px", padding: "0 5px" }}>{kpiScope}</Tag>}
         </span>
         <span style={{ fontSize: 12, fontWeight: 600, color: statusColor }}>{statusDesc}</span>
       </div>
@@ -261,7 +272,7 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
         <Kpi label="系統損耗" value={<CountUp value={dash.system_loss_kw} decimals={1} />} unit="kW" accent="#fa8c16" extra={`${Math.round(dash.system_loss_kvar)} kVAR`} icon={<FireOutlined />} />
       </div>
       <div style={{ display: "flex", gap: 8 }}>
-        <Kpi label="最低電壓" value={<CountUp value={dash.min_voltage_pu} decimals={4} />} unit="pu" accent={dash.min_voltage_pu < 0.95 ? "#ff4d4f" : "#52c41a"} extra={pf.min_voltage_building_name?.match(/\(([^)]+)\)/)?.[1] ?? pf.min_voltage_building_name ?? undefined} icon={<DashboardOutlined />} />
+        <Kpi label="最低電壓" value={<CountUp value={dash.min_voltage_pu} decimals={4} />} unit="pu" accent={dash.min_voltage_pu < 0.95 ? "#ff4d4f" : "#52c41a"} extra={bldCode(pf)} icon={<DashboardOutlined />} />
         <Kpi label="最大變壓器" value={<CountUp value={dash.max_transformer_load_ratio_percent} decimals={1} />} unit="%" accent="#faad14" extra={maxTr?.transformer_name} icon={<DeploymentUnitOutlined />} />
       </div>
       <div style={{ display: "flex", gap: 8 }}>

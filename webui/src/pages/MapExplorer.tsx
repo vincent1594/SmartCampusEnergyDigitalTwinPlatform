@@ -431,6 +431,44 @@ export default function MapExplorer() {
     max_feeder_load_ratio_percent: scenario.max_feeder_load_ratio_percent, status: scenario.status,
   } : dash;
 
+  // 全校模式 KPI = 南北同一時刻合計:負載/損耗/進線 (→碳排、功因) 相加;最低電壓取小、最大負載率取大、狀態取較差。
+  // 他網同時刻快照未就緒 (載入中 / 該日無資料) → 退回目前電網並於狀態列標示。
+  // (位於 early return 之後 → 不可用 hook;計算量小,每次 render 直接算)
+  const campusKpi = (() => {
+    if (!campusMode || !otherLive || !effDash || !effPf || loadedNet !== currentNet || !otherNet) return null;
+    const b = otherLive;
+    const la = NET_COLOR[currentNet]?.label ?? currentNet, lb = NET_COLOR[otherNet]?.label ?? otherNet;
+    const rank = (s: string) => (s === "ERROR" ? 2 : s === "WARNING" ? 1 : 0);
+    // 最低電壓建物 → 棟別代號 (LOAD_C → C棟、LOAD_H1_2 → H1棟)
+    const code = (r: PowerFlowResult) => {
+      const x = r.building_voltages.find((v) => v.building_name === r.min_voltage_building_name);
+      return x ? `${buildingLetter(x.building_id)}棟` : (r.min_voltage_building_name ?? "");
+    };
+    const aMin = effDash.min_voltage_pu <= b.min_voltage_pu;
+    const dashC: DashboardSummary = {
+      ...effDash,
+      total_load_kw: effDash.total_load_kw + b.total_load_kw, total_load_kvar: effDash.total_load_kvar + b.total_load_kvar,
+      system_loss_kw: effDash.system_loss_kw + b.system_loss_kw, system_loss_kvar: effDash.system_loss_kvar + b.system_loss_kvar,
+      grid_import_kw: effDash.grid_import_kw + b.grid_import_kw, grid_import_kvar: effDash.grid_import_kvar + b.grid_import_kvar,
+      min_voltage_pu: Math.min(effDash.min_voltage_pu, b.min_voltage_pu),
+      max_transformer_load_ratio_percent: Math.max(effDash.max_transformer_load_ratio_percent, b.max_transformer_load_ratio_percent),
+      max_feeder_load_ratio_percent: Math.max(effDash.max_feeder_load_ratio_percent, b.max_feeder_load_ratio_percent),
+      status: rank(b.status) > rank(effDash.status) ? b.status : effDash.status,
+    };
+    const pfC: PowerFlowResult = {
+      ...effPf,
+      min_voltage_building_name: `${aMin ? la : lb}·${code(aMin ? effPf : b)}`,
+      transformer_loadings: [
+        ...effPf.transformer_loadings.map((t) => ({ ...t, transformer_name: `${la}·${t.transformer_name}` })),
+        ...b.transformer_loadings.map((t) => ({ ...t, transformer_name: `${lb}·${t.transformer_name}` })),
+      ],
+    };
+    return { dash: dashC, pf: pfC };
+  })();
+  const kpiScope = !campusMode ? undefined
+    : campusKpi ? "全校 北+南"
+    : `僅${NET_COLOR[currentNet]?.label ?? ""}電錶(${otherLoading ? "他網載入中" : "他網此日無資料"})`;
+
   // V1 範圍聲明隨當前電網切換:已建模網(北)=規劃估算;開發中網(南)=初步建模、尚未校正
   const curNetName = networks.find((n) => n.id === currentNet)?.name ?? (currentNet === "south" ? "南電錶" : "北電錶");
   const coverageText = DEV_NETS.has(currentNet)
@@ -465,7 +503,7 @@ export default function MapExplorer() {
       <div className="cmd-stagger" style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "300px 1fr 360px", gap: 10 }}>
       {/* 左:狀態 + KPI 面板 */}
       <div style={{ height: "100%", overflow: "hidden" }}>
-        <StatsPanel dash={effDash} pf={effPf} dark={dark} daySnapshots={daySnapshots} curveDate={dayDate} peakHour={dayPeakHour} selectedHour={selectedHour} onScrubHour={scrubHour} dayDev={DEV_NETS.has(currentNet)}
+        <StatsPanel dash={campusKpi?.dash ?? effDash} pf={campusKpi?.pf ?? effPf} dark={dark} kpiScope={kpiScope} daySnapshots={daySnapshots} curveDate={dayDate} peakHour={dayPeakHour} selectedHour={selectedHour} onScrubHour={scrubHour} dayDev={DEV_NETS.has(currentNet)}
           dayOptions={campusDays} defaultDate={dayOpts?.default} onPickDate={pickDate} dayLoading={dayLoading}
           dual={campusMode && otherNet ? {
             primary: { label: NET_COLOR[currentNet]?.label ?? currentNet, color: NET_COLOR[currentNet]?.[dark ? "dark" : "light"] ?? "#1677ff" },
