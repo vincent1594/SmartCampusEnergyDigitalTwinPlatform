@@ -500,20 +500,10 @@ export default function MapExplorer() {
       building_voltages: [...effPf.building_voltages, ...b.building_voltages],
       transformer_loadings: [...effPf.transformer_loadings, ...b.transformer_loadings],
     };
-    const bMaxTr = b.max_transformer_load_ratio_percent > effDash.max_transformer_load_ratio_percent;
-    return { dash: dashC, pf: pfC, minNet: aMin ? currentNet : otherNet, maxTrNet: bMaxTr ? otherNet : currentNet };
+    return { dash: dashC, pf: pfC };
   })();
-  // KPI 字卡南北標示:全校模式 → 總負載/損耗列北、南分項,最低電壓/最大變壓器棟名前加「北·/南·」;單一電網 → 標題標電網名
-  const netLbl = (id?: string) => (id ? `${NET_COLOR[id]?.label ?? id}電錶` : "");
-  const kpiSplit = campusMode && otherNet ? [currentNet, otherNet].sort((x, y) => (x === "north" ? -1 : y === "north" ? 1 : 0)).map((net) => {
-    const d = net === currentNet ? effDash : campusKpi ? otherEff : undefined;
-    return {
-      label: netLbl(net), color: NET_COLOR[net]?.[dark ? "dark" : "light"] ?? "#999",
-      load: d?.total_load_kw, loss: d?.system_loss_kw,
-      missing: d ? undefined : otherLoading ? "載入中" : "此日無資料",
-    };
-  }) : undefined;
-  const kpiNetTag = campusKpi ? { minV: NET_COLOR[campusKpi.minNet]?.label, maxTr: NET_COLOR[campusKpi.maxTrNet]?.label } : undefined;
+  // KPI 字卡範圍標示:全校模式「全校」、單一電網「北電錶 / 南電錶」
+  const scopeLabel = campusMode ? (campusKpi ? "全校" : `${NET_COLOR[currentNet]?.label ?? ""}電錶`) : `${NET_COLOR[currentNet]?.label ?? ""}電錶`;
   const kpiScope = !campusMode ? undefined
     : campusKpi ? "全校 北+南"
     : `僅${NET_COLOR[currentNet]?.label ?? ""}電錶(${otherLoading ? "他網載入中" : "他網此日無資料"})`;
@@ -551,7 +541,7 @@ export default function MapExplorer() {
       {/* 左:狀態 + KPI 面板 */}
       <div style={{ height: "100%", overflow: "hidden" }}>
         <StatsPanel dash={campusKpi?.dash ?? effDash} pf={campusKpi?.pf ?? effPf} dark={dark} kpiScope={kpiScope}
-          kpiSplit={kpiSplit} kpiNetTag={kpiNetTag} netLabel={campusMode ? undefined : netLbl(currentNet)} trafoBldg={trafoBldg} daySnapshots={daySnapshots} curveDate={dayDate} peakHour={campusMode ? campusPeakHour ?? dayPeakHour : dayPeakHour} selectedHour={selectedHour} onScrubHour={scrubHour}
+          scopeLabel={scopeLabel} trafoBldg={trafoBldg} daySnapshots={daySnapshots} curveDate={dayDate} peakHour={campusMode ? campusPeakHour ?? dayPeakHour : dayPeakHour} selectedHour={selectedHour} onScrubHour={scrubHour}
           dayOptions={campusDays} defaultDate={campusMode ? campusOpts?.default : dayOpts?.default} onPickDate={pickDate} dayLoading={dayLoading}
           dual={campusMode && otherNet ? {
             primary: { label: NET_COLOR[currentNet]?.label ?? currentNet, color: NET_COLOR[currentNet]?.[dark ? "dark" : "light"] ?? "#1677ff" },
