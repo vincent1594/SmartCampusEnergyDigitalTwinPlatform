@@ -237,7 +237,7 @@ export default function Scenario() {
   return (
     <div className="cmd-stagger" style={{ height: "100%", display: "grid", gridTemplateColumns: "300px 1fr 320px", gridTemplateRows: "minmax(0, 1fr)", gap: 10 }}>
       {/* 左:情境設定 */}
-      <Card size="small" title={<span className="cmd-accentbar">分析功能</span>} style={{ height: "100%", display: "flex", flexDirection: "column" }} styles={{ body: { flex: 1, minHeight: 0, overflow: "auto" } }}>
+      <Card size="small" title={<span className="cmd-accentbar">分析功能</span>} style={{ height: "100%", display: "flex", flexDirection: "column" }} styles={{ body: { flex: 1, minHeight: 0, overflow: "auto", display: "flex", flexDirection: "column" } }}>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
           {STUDIES.filter((x) => !x.soon).map((x) => {
             const on = x.key === mode;
@@ -306,13 +306,29 @@ export default function Scenario() {
           for (const d of ders) chips.push({ key: `d${d.id}`, text: `${d.kw > 0 ? "+" : ""}${d.kw} kW @${trName(d.trafo)}`, tab: "der", clear: () => setDers((x) => x.filter((y) => y.id !== d.id)) });
           const lbl = { color: "#888", fontSize: 12, margin: "6px 0 2px" } as const;
           return (
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, flex: 1, minHeight: 0 }}>
               <div style={{ color: "#999", fontSize: 11.5, lineHeight: 1.5 }}>
                 以平台基準 <b style={{ color: "#555" }}>{baseTs ?? "實測尖峰"}</b> 為起點調整後重算潮流(單一時刻)。
               </div>
+              {/* 基準現況:調整前的起點數值 (與右側「修改前」一致) */}
+              {base && (
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
+                  {[
+                    ["總負載", `${Math.round(base.total_load_kw).toLocaleString()} kW`],
+                    ["台電購電", `${Math.round(base.grid_import_kw).toLocaleString()} kW`],
+                    ["最低電壓", `${base.min_voltage_pu.toFixed(4)} pu`],
+                    ["最大變壓器", `${base.max_transformer_load_ratio_percent.toFixed(1)} %`],
+                  ].map(([k, v]) => (
+                    <div key={k} style={{ background: "#f7f9fc", border: "1px solid #eef1f5", borderRadius: 6, padding: "3px 8px" }}>
+                      <div style={{ fontSize: 10.5, color: "#999" }}>{k}</div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: "#333", fontVariantNumeric: "tabular-nums" }}>{v}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
               <Segmented block size="small" value={pfTab} onChange={(v) => setPfTab(v as typeof pfTab)}
                 options={[{ label: "負載", value: "load" }, { label: "變壓器", value: "trafo" }, { label: "饋線", value: "feeder" }, { label: "電源", value: "der" }]} />
-              <div style={{ minHeight: 150 }}>
+              <div>
                 {pfTab === "load" && (<>
                   <div style={lbl}>總負載</div>
                   <InputNumber size="small" style={{ width: "100%" }} addonAfter="kW" value={Math.round(total)} onChange={(v) => setTotal(v ?? 0)} />
@@ -352,10 +368,15 @@ export default function Scenario() {
                   </div>
                 </>)}
               </div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 4, minHeight: 22 }}>
-                {chips.length === 0 ? <span style={{ fontSize: 11.5, color: "#bbb" }}>尚未設定任何變更</span> :
-                  chips.map((c) => <Tag key={c.key} closable onClose={(e) => { e.preventDefault(); c.clear(); }} onClick={() => setPfTab(c.tab)}
-                    color={c.tab === "der" ? "gold" : "blue"} style={{ margin: 0, cursor: "pointer", fontSize: 11.5 }}>{c.text}</Tag>)}
+              {/* 待執行變更:填滿剩餘高度,按鈕固定在底部 (版面不留白、不捲動) */}
+              <div style={{ flex: 1, minHeight: 60, border: "1px dashed #d9e2ee", borderRadius: 6, padding: "4px 8px", background: "#fbfcfe", overflow: "auto" }}>
+                <div style={{ fontSize: 11.5, color: "#888", marginBottom: 4 }}>待執行變更({chips.length})</div>
+                {chips.length === 0
+                  ? <div style={{ fontSize: 11.5, color: "#bbb", lineHeight: 1.6 }}>尚未設定任何變更。於上方分頁設定後加入,此處可點標籤回到該分頁、按 × 移除。</div>
+                  : <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                      {chips.map((c) => <Tag key={c.key} closable onClose={(e) => { e.preventDefault(); c.clear(); }} onClick={() => setPfTab(c.tab)}
+                        color={c.tab === "der" ? "gold" : "blue"} style={{ margin: 0, cursor: "pointer", fontSize: 11.5 }}>{c.text}</Tag>)}
+                    </div>}
               </div>
               <div style={{ display: "flex", gap: 8 }}>
                 <Button type="primary" block loading={running} onClick={run}>執行模擬</Button>
