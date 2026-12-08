@@ -321,6 +321,8 @@ export default function FocusPanel({ buildings, trafos, dash, overview, onPickOv
   const [fd, setFd] = useState<FeederDetail | null>(null);
   const [vcb, setVcb] = useState<VcbDetail | null>(null);
   const [trDers, setTrDers] = useState<DerAsset[]>([]);   // 焦點變壓器低壓側的微電網設備
+  const [allVcbs, setAllVcbs] = useState<VcbDetail[]>([]); // 作用中電網全部 VCB (含無變壓器的電容補償饋線)
+  useEffect(() => { api.vcbs().then(setAllVcbs).catch(() => setAllVcbs([])); }, [trafos]);
 
   const { scenario } = useNetScenario();
   const sTrafo = useMemo(() => new Map(scenario?.transformer_loadings.map((t) => [t.transformer_id, t.load_ratio_percent]) ?? []), [scenario]);
@@ -353,40 +355,55 @@ export default function FocusPanel({ buildings, trafos, dash, overview, onPickOv
     return <OverviewSummary nets={nets} onPick={onPickOverview ?? ((_net, f) => setFocus(f))} />;
   }
 
-  // ---- 受電站(依當前系統:北 X / 南 H1)----
-  if (focus.kind === "source") {
-    const sl = SOURCE_LETTER_BY_NET[getNetwork()] ?? "X";
-    const side = getNetwork() === "south" ? "南側" : "北側";
-    // 各 VCB 供電棟數與負載 (由建物 → 變壓器 → VCB 彙整)
-    const vcbRows = [...trafos.reduce((m, t) => {
-      if (!t.vcb_id) return m;
+  // 受電站的「各 VCB 供電」(配電盤總覽):全部 VCB 一格一路 (含無變壓器的電容補償饋線,總數與「VCB 匯集」一致);
+  // 棟數與負載由建物 → 變壓器 → VCB 彙整。北 X、南 H1 共用。
+  const vcbOverview = (cols: number, grow: boolean) => {
+    const m = new Map<string, { id: string; name: string; letters: Set<string>; kw: number }>();
+    for (const v of allVcbs) m.set(v.id, { id: v.id, name: v.name, letters: new Set(), kw: 0 });
+    for (const t of trafos) {
+      if (!t.vcb_id) continue;
       const r = m.get(t.vcb_id) ?? { id: t.vcb_id, name: t.vcb_name ?? t.vcb_id, letters: new Set<string>(), kw: 0 };
       buildings.filter((b) => b.transformer_name === t.name).forEach((b) => r.letters.add(buildingLetter(b.id)));
       r.kw += effTrLoad(t);
-      return m.set(t.vcb_id, r);
-    }, new Map<string, { id: string; name: string; letters: Set<string>; kw: number }>()).values()]
-      .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+      m.set(t.vcb_id, r);
+    }
+    const rows = [...m.values()].sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
     return (
-      <div className="fp">
-        <Header tags={[["受電站", "purple"]]} title={`${sl} 棟`} sub="台電 11.4kV 進線" />
-        <StatGrid cells={sourceCells(dash)} />
-        {outageNote(<>此處停電 → 整個{side}系統停電</>)}
-        <SectionTitle extra="點擊看該 VCB">各 VCB 供電</SectionTitle>
-        {/* VCB 多 (北 11 路) → 兩欄方塊,平均撐滿剩餘高度 */}
-        <div className="fp-grid2">
-          {vcbRows.map((v) => {
-            const [code, ...rest] = v.name.split(" · ");
+      <>
+        <SectionTitle extra="點擊看該 VCB">各 VCB 供電 {rows.length} 路</SectionTitle>
+        <div className={grow ? "fp-grid2" : undefined} style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: "var(--fp-gap)",
+          ...(grow ? {} : { gridAutoRows: "clamp(38px, 6.4cqh, 60px)" }) }}>
+          {rows.map((v) => {
+            const [code, ...rest] = v.name.split(/\s+[·-]\s+/);   // 北 "VCB1 · N Y" / 南 "VCB1 - H1_BUS"
+            const cap = v.letters.size === 0;                        // 電容補償饋線:不供電建築
             return (
               <div key={v.id} onClick={() => setFocus({ kind: "vcb", id: v.id, label: v.name })}
                 style={{ ...rowBox, flexDirection: "column", alignItems: "flex-start", justifyContent: "center", gap: 2, cursor: "pointer", padding: "0 10px" }}>
                 <div style={{ fontSize: "var(--fp-body)", color: "#1f1f1f", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>
                   <b>{code}</b>{rest.length > 0 && <span className="fp-secondary" style={{ color: "#888", fontSize: "var(--fp-small)" }}> · {rest.join(" · ")}</span>}
                 </div>
-                <div style={{ fontSize: "var(--fp-small)", color: "#8c8c8c", whiteSpace: "nowrap" }}>{v.letters.size} 棟 · <b style={{ color: "#333" }}>{Math.round(v.kw)}</b> kW</div>
+                <div style={{ fontSize: "var(--fp-small)", color: "#8c8c8c", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>
+                  {cap ? "電容補償" : <>{v.letters.size} 棟 · <b style={{ color: "#333" }}>{Math.round(v.kw)}</b> kW</>}
+                </div>
               </div>
             );
           })}
         </div>
+      </>
+    );
+  };
+
+  // ---- 受電站(依當前系統:北 X / 南 H1)----
+  if (focus.kind === "source") {
+    const sl = SOURCE_LETTER_BY_NET[getNetwork()] ?? "X";
+    const side = getNetwork() === "south" ? "南側" : "北側";
+    return (
+      <div className="fp">
+        <Header tags={[["受電站", "purple"]]} title={`${sl} 棟`} sub="台電 11.4kV 進線" />
+        <StatGrid cells={sourceCells(dash)} />
+        {outageNote(<>此處停電 → 整個{side}系統停電</>)}
+        {/* VCB 多 (北 11 路) → 兩欄方塊,平均撐滿剩餘高度 */}
+        {vcbOverview(2, true)}
       </div>
     );
   }
@@ -422,6 +439,7 @@ export default function FocusPanel({ buildings, trafos, dash, overview, onPickOv
           { label: "最高負載率", value: maxRatio.toFixed(0), unit: "%", color: maxRatio >= 80 ? ratioBarColor(maxRatio) : undefined },
           { label: "變壓器總容量", value: totalKva.toLocaleString(), unit: "kVA" },
         ]} />
+        {isSource && vcbOverview(3, false)}
         <SectionTitle extra="點擊看細節">變壓器 {zoneTrafos.length} 台</SectionTitle>
         <div className="fp-list">
           {zoneTrafos.map((t) => (
@@ -516,7 +534,9 @@ export default function FocusPanel({ buildings, trafos, dash, overview, onPickOv
           { label: "變壓器", value: vcb.transformer_count, unit: "台" },
           { label: "合計負載", value: vcbLoad.toFixed(0), unit: "kW" },
         ]} />
-        {outageNote(<>此 VCB 跳脫 → {[...affected].sort().join("、")} 共 {affected.size} 棟停電(地圖紅標)</>)}
+        {affected.size > 0
+          ? outageNote(<>此 VCB 跳脫 → {[...affected].sort().join("、")} 共 {affected.size} 棟停電(地圖紅標)</>)
+          : <div style={{ marginTop: "var(--fp-gap)", fontSize: "var(--fp-small)", color: "#888" }}>電容補償饋線(功因改善),跳脫不造成建築停電</div>}
         <SectionTitle extra="點擊看細節">變壓器 {vcbTrafos.length} 台</SectionTitle>
         <div className={`fp-list${vcbTrafos.length > 3 ? " grow" : ""}`}>
           {vcbTrafos.map((t) => (
