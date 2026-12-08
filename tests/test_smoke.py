@@ -318,3 +318,25 @@ def test_north_asset_register():
         bad[table][i][col] = val
         with pytest.raises(A.AssetError):
             A.validate(bad)
+
+
+def test_south_asset_register():
+    """南電錶設備主檔 + 電錶對應 (networks/south/assets/*.csv):檢查通過,故意填錯會被擋下。"""
+    import copy
+    import pytest
+    from networks.south.data import assets as A
+    t = A.tables()
+    meters, tm = A.meter_tables()
+    assert len(t["transformers"]) == 14 and len(meters) == 17 and len(tm) == 14
+    assert sum(int(r["capacity_kva"]) for r in t["transformers"]) == 11000
+    for table, i, col, val in [("loads", 0, "transformer", "TR_NOT_EXIST"), ("loads", 0, "pf", "0")]:
+        bad = copy.deepcopy(t)
+        bad[table][i][col] = val
+        with pytest.raises(A.AssetError):
+            A.validate(bad)
+    for which, i, col, val in [("tm", 0, "meters", "PM_NOPE"), ("tm", 0, "method", "guess"),
+                               ("meters", 0, "role", "maybe"), ("tm", 1, "transformer", tm[0]["transformer"])]:
+        m2, tm2 = copy.deepcopy(meters), copy.deepcopy(tm)
+        (tm2 if which == "tm" else m2)[i][col] = val
+        with pytest.raises(A.AssetError):
+            A.validate_meters(t, m2, tm2)

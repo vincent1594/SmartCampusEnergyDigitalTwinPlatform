@@ -1,0 +1,7 @@
+﻿vcb,name,bus_id,kind,cable_mm2,cable_length_m,length_factor,length_unknown,note
+VCB1,VCB1 - H1_BUS,CU_BUS,normal,38,100,,Y,"CU_BUS → H1_BUS 38mm²×3,長度未知 (假設 100m)"
+VCB2,VCB2 - H6_BUS,CU_BUS,normal,150,193,1.2,,150mm²×3
+VCB3,VCB3 - E_BUS,CU_BUS,normal,150,273,1.2,,150mm²×3
+VCB4,VCB4 - U_BUS,CU_BUS,normal,38,212,1.2,,38mm²×3
+VCB5,VCB5 - 電容補償饋線,CU_BUS,shunt,,,,,
+VCB6,VCB6 - O_BUS,CU_BUS,normal,38,172,1.2,,38mm²×3

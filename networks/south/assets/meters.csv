@@ -1,0 +1,18 @@
+﻿code,role,system_total,note
+PM_H101,virtual,,"MVCB 總盤:EMS 由其他 9 支表加總的虛擬總表,且含 H104 (重複計入 MP1) → 不採用"
+PM_E01,total,Y,圖資大樓總表 ≈ E02~E06 + 約 14 kW 未設分表迴路
+PM_E02,trafo,,
+PM_E03,trafo,,
+PM_E04,trafo,,
+PM_E05,trafo,,
+PM_E06,trafo,,
+PM_H102,trafo,Y,
+PM_H103,trafo,Y,
+PM_H104,invalid,,"H1一舍B1F/MP3 盤:讀值 ≈ MP1 (H103),點位/CT 疑誤 → 不可用,僅作 H201 缺值暫代"
+PM_H105,trafo,Y,
+PM_H106,empty,,"VCB6 盤 (O):全期為 0 的空表,改用 PM_H107"
+PM_H107,trafo,Y,
+PM_H201,trafo,Y,"H2 棟 1F (育成中心):2022-09-20 10:00 前未上線,連續 0 超過 24 小時視為缺值"
+PM_H601,trafo,Y,
+PM_U01,trafo,Y,
+PM_U02,sub,,"MPA 盤,為 PM_U01 之分表 (約 70%),僅參考"

@@ -1,0 +1,2 @@
+﻿vcb,bus,bus_vn_kv,capacitor,rating_kvar,rated_kv,note
+VCB5,CB_BUS,11.4,CAP_CB,200,11.95,"純電容補償饋線;原圖無進線電纜,CB_BUS 以閉合母線開關直接由 CU_BUS 供電;11.95 kV 為電容額定"

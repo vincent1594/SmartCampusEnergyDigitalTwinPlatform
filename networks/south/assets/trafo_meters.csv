@@ -1,0 +1,15 @@
+﻿transformer,meters,method,note
+TR_H2,PM_H201,fallback,H2 棟 (育成中心) 實測;MP3 盤電錶 H104 讀值含 MP1 不可用。H201 缺值時段以 H104 − H103 暫代
+TR_H1_2,PM_H102;PM_H103,direct,MP 盤 + MP1 盤 (220V)
+TR_H1_3,PM_H105,direct,ML 盤 (120/208V)
+TR_H6_1,PM_H601,split,"六舍 MVCB 總表 × {share} (依 Excel 平均負載比例拆分,4 台無分表)"
+TR_H6_2,PM_H601,split,"六舍 MVCB 總表 × {share} (依 Excel 平均負載比例拆分,4 台無分表)"
+TR_H6_3,PM_H601,split,"六舍 MVCB 總表 × {share} (依 Excel 平均負載比例拆分,4 台無分表)"
+TR_H6_4,PM_H601,split,"六舍 MVCB 總表 × {share} (依 Excel 平均負載比例拆分,4 台無分表)"
+TR_E_1,PM_E02,scaled,MAC 南面;含 E01 未設分表殘差之比例分攤
+TR_E_2,PM_E03,scaled,MAC 北面;含 E01 未設分表殘差之比例分攤
+TR_E_3,PM_E04,scaled,ML 盤;含 E01 未設分表殘差之比例分攤
+TR_E_4,PM_E05,scaled,MP1 盤;含 E01 未設分表殘差之比例分攤
+TR_E_5,PM_E06,scaled,MR 盤 (750kVA);含 E01 未設分表殘差之比例分攤
+TR_U_1,PM_U01,direct,優活館 VCB-A 總表 (MPA 盤 PM_U02 為其分表)
+TR_O,PM_H107,direct,VCB6 盤 (O 棟);PM_H106 全期為 0 不採用

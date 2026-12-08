@@ -10,23 +10,10 @@
 資料來源: 112年樓地板面積統計表 (所有權狀面積,含各樓層總和),與北電錶同一份。
 """
 
-# 樓地板面積 (m²) — 南電錶涵蓋之建物 (北電錶模型未含者)
-BUILDING_AREA = {
-    "E":  27420.34,   # (E) 圖書資訊大樓
-    "H1": 9917.28,    # (H1) 第一男生宿舍
-    "H2": 2350.53,    # (H2) 第二女生宿舍 (現為育成中心)
-    "H6": 36333.10,   # (H6) 第六學生宿舍
-    "U":  4968.08,    # (U) 優活館
-    "O":  2328.21,    # 高齡服務教育大樓 (高齡福祉系)
-}
+from . import assets as _assets
 
-# 負載點 → 建物 (棟別字母);多台變壓器共棟者皆對到同一棟
-LOAD_BUILDING = {
-    "LOAD_H2":   "H2",
-    "LOAD_H1_2": "H1", "LOAD_H1_3": "H1",
-    "LOAD_H6_1": "H6", "LOAD_H6_2": "H6", "LOAD_H6_3": "H6", "LOAD_H6_4": "H6",
-    "LOAD_E_1":  "E",  "LOAD_E_2":  "E",  "LOAD_E_3":  "E",  "LOAD_E_4":  "E",
-    "LOAD_E_5":  "E",  # 原污水處理廠 (LOAD_SP),依指定歸入 E 圖書資訊館
-    "LOAD_U_1":  "U",
-    "LOAD_O":    "O",
-}
+# 樓地板面積 (m²) — networks/south/assets/buildings.csv
+BUILDING_AREA = _assets.building_area()
+
+# 負載點 → 建物 — networks/south/assets/loads.csv 的 building 欄
+LOAD_BUILDING = _assets.load_building()
