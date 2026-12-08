@@ -126,3 +126,14 @@ body.rt-resizing, body.rt-resizing * { cursor: col-resize !important; user-selec
   .fp-tiny-hide { display: none !important; }
   .fp { --fp-sec: 5px; --fp-gap: 3px; --fp-row-min: 24px; --fp-tile-min: 32px; }
 }
+
+/* ── 首頁左欄 (StatsPanel):外層設 container-type: size,依左欄寬高自適應 ──
+   寬 → KPI 字卡 3 欄 (2 列);矮 → 先藏字卡附註,再藏環境監測與狀態描述,日負載曲線保底高度。
+   (舊版 1280×720 投影 + 瀏覽器工具列時曲線被擠到 25px 高,只剩一條線) */
+.sp-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex: none; }
+@container (min-width: 420px) { .sp-kpis { grid-template-columns: 1fr 1fr 1fr; } }
+.sp-curve { min-height: clamp(150px, 34cqh, 260px); }
+@container (max-height: 600px) { .sp-extra { display: none !important; } }
+@container (max-height: 560px) { .sp-env { display: none !important; } }
+@container (max-width: 280px) { .sp-hide-narrow { display: none !important; } }   /* 1024 寬螢幕左欄縮到 250px */
+@container (max-height: 470px) { .sp-hide-short { display: none !important; } .sp-curve { min-height: 130px; } }

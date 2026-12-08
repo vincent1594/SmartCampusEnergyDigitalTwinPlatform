@@ -130,14 +130,14 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
 
   const Kpi = ({ label, value, unit, accent, demo, extra, icon, tip }: { label: React.ReactNode; value: React.ReactNode; unit?: string; accent: string; demo?: boolean; extra?: string; icon?: React.ReactNode; tip?: string }) => (
     <Tooltip title={tip}>
-    <div style={{ ...panel, padding: "8px 10px 8px 12px", flex: 1, minWidth: 0, borderLeft: `3px solid ${accent}`, position: "relative", overflow: "hidden" }}>
-      {icon && <span style={{ position: "absolute", top: 8, right: 10, color: accent, opacity: dark ? 0.5 : 0.26, fontSize: 16 }}>{icon}</span>}
+    <div style={{ ...panel, padding: "8px 10px 8px 12px", minWidth: 0, borderLeft: `3px solid ${accent}`, position: "relative", overflow: "hidden" }}>
+      {icon && <span className="sp-hide-narrow" style={{ position: "absolute", top: 8, right: 10, color: accent, opacity: dark ? 0.5 : 0.26, fontSize: 16 }}>{icon}</span>}
       <div style={{ color: C.muted, fontSize: 12 }}>{label}{demo && Demo}</div>
       <div style={{ color: accent, fontSize: 20, fontWeight: 700, textShadow: dark ? `0 0 10px ${accent}66` : "none", lineHeight: 1.3, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
         {value}<span style={{ fontSize: 11, color: C.text, marginInlineStart: 3 }}>{unit}</span>
       </div>
       {/* 附註獨立一行 (不與數值擠同一行,避免窄螢幕被字卡右緣截斷) */}
-      {extra && <div style={{ fontSize: 10.5, color: C.muted, lineHeight: 1.3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{extra}</div>}
+      {extra && <div className="sp-extra" style={{ fontSize: 10.5, color: C.muted, lineHeight: 1.3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{extra}</div>}
     </div>
     </Tooltip>
   );
@@ -281,26 +281,23 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
           <span style={{ fontSize: 21, fontWeight: 800, textShadow: dark ? `0 0 14px ${statusColor}99` : "none", color: statusColor, lineHeight: 1 }}>{dash.status}</span>
           {kpiScope && <Tag color={kpiScope.startsWith("全校") ? "blue" : "default"} style={{ margin: 0, fontSize: 10, lineHeight: "16px", padding: "0 5px" }}>{kpiScope}</Tag>}
         </span>
-        <span style={{ fontSize: 12, fontWeight: 600, color: statusColor }}>{statusDesc}</span>
+        <span className="sp-hide-short sp-hide-narrow" style={{ fontSize: 12, fontWeight: 600, color: statusColor }}>{statusDesc}</span>
       </div>
 
-      <div style={{ display: "flex", gap: 8 }}>
+      {/* KPI 字卡:左欄變寬 (寬螢幕/投影) 自動排成 3 欄 2 列,讓出高度給日負載曲線 */}
+      <div className="sp-kpis">
         <Kpi label={lbl("總負載")} value={<CountUp value={dash.total_load_kw} decimals={0} />} unit="kW" accent={C.accent} extra={`台電購入虛功 ${Math.round(dash.grid_import_kvar)} kVAR`} icon={<ThunderboltOutlined />}
           tip={`台電購入虛功 ${Math.round(dash.grid_import_kvar)} kVAR = 向台電購買的虛功 (電容補償後,與系統總功因一致);負載本身虛功 (補償前) ${Math.round(dash.total_load_kvar)} kVAR`} />
         <Kpi label={lbl("系統損耗")} value={<CountUp value={dash.system_loss_kw} decimals={1} />} unit="kW" accent="#fa8c16" extra={`虛功損耗 ${Math.round(dash.system_loss_kvar)} kVAR`} icon={<FireOutlined />}
           tip="虛功損耗:幾乎全在變壓器 (激磁 + 漏抗),電纜可忽略" />
-      </div>
-      <div style={{ display: "flex", gap: 8 }}>
         <Kpi label={lbl("最低電壓")} value={<CountUp value={dash.min_voltage_pu} decimals={4} />} unit="pu" accent={dash.min_voltage_pu < 0.95 ? "#ff4d4f" : "#52c41a"} extra={bldCode(pf) && `發生在 ${bldCode(pf)}`} icon={<DashboardOutlined />} />
         <Kpi label={lbl("最大變壓器")} value={<CountUp value={dash.max_transformer_load_ratio_percent} decimals={1} />} unit="%" accent="#faad14" extra={maxTr ? `發生在 ${trafoBldg?.[maxTr.transformer_name] ? `${trafoBldg[maxTr.transformer_name]}棟` : maxTr.transformer_name}` : undefined} icon={<DeploymentUnitOutlined />} />
-      </div>
-      <div style={{ display: "flex", gap: 8 }}>
         <Kpi label={lbl("系統總功因")} value={<CountUp value={sysPf} decimals={2} />} accent={pfColor} extra="台電進線端 (計費點)" icon={<PercentageOutlined />} />
         <Kpi label={lbl("目前碳排放")} value={<CountUp value={(dash.grid_import_kw || 0) * CO2_EF} format={(n) => Math.round(n).toLocaleString()} />} unit="kg/h" accent="#9e7d4e" extra={`排放係數 ${CO2_EF} kg/kWh`} icon={<CloudOutlined />} />
       </div>
 
       {/* 日負載曲線 */}
-      <div style={{ ...panel, flex: 1, minHeight: 90, display: "flex", flexDirection: "column" }}>
+      <div className="sp-curve" style={{ ...panel, flex: 1, display: "flex", flexDirection: "column" }}>
         <div style={{ marginBottom: 4, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", columnGap: 6 }}>
           <div style={{ color: C.muted, fontSize: 12, display: "flex", alignItems: "center", gap: 2, whiteSpace: "nowrap" }}>日負載曲線
             {dayDate && (dayOptions && onPickDate
@@ -352,7 +349,7 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
       </div>
 
       {/* 環境監測:PV 導向(Open-Meteo 即時日照/氣溫/雲量 + 估算模組溫度) */}
-      <div style={{ ...panel, padding: "10px 12px" }}>
+      <div className="sp-env" style={{ ...panel, padding: "10px 12px", flex: "none" }}>
         <div style={{ color: C.muted, fontSize: 12, marginBottom: 6 }}>環境監測
           {env.live
             ? <Tag color="green" style={{ marginInlineStart: 4, fontSize: 10 }}>即時</Tag>
