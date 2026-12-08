@@ -38,10 +38,12 @@ from .meter_map import (BUILDING_METERS, E_SUBMETERS, EXPECTED_METERS, H6_SPLIT,
                         SYSTEM_METERS, TRAFO_LOAD, TRAFO_METERS)
 
 DATASET_DIR = Path(__file__).resolve().parent.parent / "dataset"
-# 精簡資料檔 (git 追蹤):原始 Excel 逐時讀值原封不動轉存 (tools/build_dataset.py);meta 記來源檔名與電錶欄名。
+# 精簡資料檔 (git 追蹤):原始 Excel 逐時讀值原封不動轉存為長格式 time|meter_id|kw|quality (tools/build_dataset.py,
+# 格式與品質旗標見 networks/measurements.py);meta 記來源檔名與電錶欄名。
 # Excel 本身不進 git;CSV 不存在或設 BAYESGRID_FROM_EXCEL=1 時改讀原始 Excel。
-METERS_CSV = DATASET_DIR / "meters_hourly.csv"
-METERS_META = DATASET_DIR / "meters_hourly.meta.json"
+METERS_CSV = DATASET_DIR / "readings_hourly.csv"
+METERS_META = DATASET_DIR / "readings_hourly.meta.json"
+METER_LIST = DATASET_DIR.parent / "assets" / "meters.csv"
 
 
 def _from_csv() -> bool:
@@ -71,9 +73,10 @@ def _code(col: str) -> str:
 @lru_cache(maxsize=1)
 def read_raw() -> pd.DataFrame:
     """合併所有 dataset/*.xlsx → 逐時 DataFrame (index=時間,columns=電錶代碼)。欄位不符即報錯。
-    精簡資料檔 (meters_hourly.csv) 存在時直接讀它 (內容相同)。"""
+    精簡資料檔 (readings_hourly.csv,長格式) 存在時直接讀它 (內容相同)。"""
     if _from_csv():
-        df = pd.read_csv(METERS_CSV, parse_dates=["t"]).set_index("t")
+        from networks import measurements
+        df = measurements.read_wide(METERS_CSV, "t", measurements.read_meters(METER_LIST)).set_index("t")
         missing = [m for m in EXPECTED_METERS if m not in df.columns]
         if missing:
             raise ValueError(f"{METERS_CSV.name} 缺少電錶欄位: {missing}")

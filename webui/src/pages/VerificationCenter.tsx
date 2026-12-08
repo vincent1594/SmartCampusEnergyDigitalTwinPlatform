@@ -1,6 +1,8 @@
 // 驗證中心 —— 全平台數字的可信度透明揭露 + 驗證待辦 + 開發路線圖。
 // 資料全來自 lib/provenance.ts(單一來源);本頁僅負責呈現,對外 demo 亦可展示。
+import { useEffect, useState } from "react";
 import { Card, Collapse, Tag, Tooltip } from "antd";
+import { api, type MeasurementQuality } from "../api/client";
 import { CheckCircleTwoTone, ClockCircleOutlined } from "@ant-design/icons";
 import {
   LIMITATIONS, MODEL_RECON, PROVENANCE, ROADMAP, TIERS, VERIFY,
@@ -11,6 +13,18 @@ import NorthMeterMapping from "../components/NorthMeterMapping";
 import { ASSUMPTIONS, STATUS_META } from "../lib/assumptions";
 
 const TIER_ORDER: Tier[] = ["measured", "model", "assumption", "placeholder"];
+// 量測品質旗標 (networks/measurements.py);斷線 / 補傳為整小時事件 (所有實體電錶同時),其餘為單表
+const FLAG_META: Record<string, { label: string; color: string; desc: string }> = {
+  outage: { label: "斷線", color: "red", desc: "所有實體電錶同時為 0 (EMS 斷線)" },
+  catchup: { label: "補傳累積", color: "volcano", desc: "斷線後第一筆為累積值,計算時平均攤回斷線時段" },
+  missing: { label: "缺值", color: "red", desc: "EMS 無讀值" },
+  negative: { label: "負值", color: "orange", desc: "電錶不應為負,計算時視為缺值" },
+  outlier: { label: "離群", color: "orange", desc: "> 該表 99.5 百分位 × 3,計算時視為缺值" },
+  stuck_zero: { label: "長時間零值", color: "gold", desc: "非斷線期間連續為 0 超過 24 小時 (未上線 / 離線)" },
+};
+const EVENT_FLAGS = ["outage", "catchup"];
+const NET_LABEL: Record<string, string> = { north: "北電錶", south: "南電錶" };
+
 const ROADMAP_COL = [
   { status: "done" as const, title: "已上線", color: "#52c41a" },
   { status: "doing" as const, title: "進行中", color: "#1677ff" },
@@ -20,6 +34,8 @@ const ROADMAP_COL = [
 export default function VerificationCenter() {
   const countOf = (t: Tier) => PROVENANCE.filter((p) => p.tier === t).length;
   const pending = VERIFY.filter((v) => !v.done);
+  const [mq, setMq] = useState<Record<string, MeasurementQuality> | null>(null);
+  useEffect(() => { api.measurementQuality().then(setMq).catch(() => setMq(null)); }, []);
 
   return (
     <div style={{ height: "100%", overflow: "auto", paddingRight: 4 }}>
@@ -84,6 +100,49 @@ export default function VerificationCenter() {
 
       {/* 細節:預設收合 */}
       <Collapse size="small" style={{ marginTop: 10, background: "#fff" }} items={[
+        ...(mq ? [{
+          key: "mq",
+          label: <span>量測資料品質 <span style={{ color: "#999", fontSize: 12 }}>· {Object.entries(mq).map(([n, q]) => `${NET_LABEL[n] ?? n} ${q.ok_pct}% 正常`).join("、")}(長格式 time|meter_id|kw|quality,旗標只標示、不改值)</span></span>,
+          children: (
+            <>
+              {Object.entries(mq).map(([n, q]) => {
+                const events = EVENT_FLAGS.filter((f) => q.events[f]);
+                const perMeter = q.issues
+                  .map((i) => ({ ...i, own: Object.entries(i.flags).filter(([f]) => !EVENT_FLAGS.includes(f)) }))
+                  .filter((i) => i.own.length);
+                return (
+                  <div key={n} style={{ marginBottom: 10 }}>
+                    <div style={{ fontSize: 12.5, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "baseline" }}>
+                      <b>{NET_LABEL[n] ?? n}</b>
+                      <span style={{ color: "#888" }}>{q.start.slice(0, 10)} ~ {q.end.slice(0, 10)} · {q.hours.toLocaleString()} 小時 × {q.meters} 表 = {q.readings.toLocaleString()} 筆{q.gap_hours ? ` · 缺 ${q.gap_hours} 小時` : ""}</span>
+                      <span style={{ color: q.ok_pct >= 99.9 ? "#389e0d" : "#333" }}>正常 <b>{q.ok_pct}%</b></span>
+                      {events.map((f) => (
+                        <Tooltip key={f} title={FLAG_META[f].desc}>
+                          <Tag color={FLAG_META[f].color} style={{ margin: 0, fontSize: 11, cursor: "help" }}>{FLAG_META[f].label} {q.events[f]} {f === "outage" ? "小時" : "次"}</Tag>
+                        </Tooltip>
+                      ))}
+                      {!events.length && !perMeter.length && <span style={{ color: "#389e0d", fontSize: 12 }}>✓ 無缺值、斷線、負值或異常</span>}
+                    </div>
+                    {perMeter.length > 0 && (
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", padding: "6px 0 0 12px", fontSize: 12.5 }}>
+                        {perMeter.map((i) => (
+                          <Tooltip key={i.meter_id} title={i.note || undefined}>
+                            <span style={{ whiteSpace: "nowrap", cursor: i.note ? "help" : undefined }}>
+                              <span style={{ color: "#555", marginRight: 4 }}>{i.meter_id}</span>
+                              {i.own.map(([f, c]) => (
+                                <Tag key={f} color={FLAG_META[f]?.color} style={{ fontSize: 11, marginRight: 2 }}>{FLAG_META[f]?.label ?? f} {c.toLocaleString()}{f === "stuck_zero" ? " h" : ""}</Tag>
+                              ))}
+                            </span>
+                          </Tooltip>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </>
+          ),
+        }] : []),
         {
           key: "params",
           label: <span>參數與假設值 <span style={{ color: "#999", fontSize: 12 }}>· {ASSUMPTIONS.length} 項,其中假設·待校正 {ASSUMPTIONS.filter((a) => a.status === "assumption").length} 項(來源:config/assumptions.toml,前後端共用)</span></span>,

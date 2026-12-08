@@ -65,3 +65,12 @@ CB_BUS 經 250mm²×3 電纜接 600 kVAr @ 13.8kV 電容;電纜長度未知,`len
 ### ders.csv — 微電網設備(8 列)
 依竣工圖 ESS-2.1(2025-10-31)。`kind`:`pv` 太陽能(`kwp` 模組容量、`rating_kw` 逆變器額定)/
 `ess` 儲能(`energy_kwh`)/ `gen` 發電機;`lv_bus` 必須等於所屬變壓器的 lv_bus。
+
+### meters.csv — EMS 電錶(13 列)
+逐時量測長格式 `dataset/readings_hourly.csv` 的 `meter_id` 必須登錄於此;列順序 = 還原寬表時的欄位順序。
+| 欄位 | 說明 |
+|---|---|
+| code | 電錶代碼(與 EMS 匯出欄名相同):`總` 總盤、`VCB1`–`VCB12` 饋線 |
+| role | `total` 總盤 / `feeder` 饋線電錶 / `shunt` 電容補償饋線(有功恆為 0,不做斷線與零值檢查) |
+| feeder | 對應 feeders.csv 的 vcb |
+| note | 說明 |

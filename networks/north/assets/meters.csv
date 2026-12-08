@@ -1,0 +1,14 @@
+﻿code,role,feeder,note
+總,total,,"EMS 總盤 (北電錶受電總量,含電容饋線外全部 VCB)"
+VCB1,feeder,VCB1,
+VCB2,feeder,VCB2,
+VCB3,feeder,VCB3,
+VCB4,feeder,VCB4,
+VCB5,feeder,VCB5,
+VCB6,feeder,VCB6,
+VCB7,feeder,VCB7,
+VCB8,feeder,VCB8,
+VCB9,feeder,VCB9,
+VCB10,feeder,VCB10,
+VCB11,feeder,VCB11,
+VCB12,shunt,VCB12,電容補償饋線:有功讀值全期為 0 屬正常

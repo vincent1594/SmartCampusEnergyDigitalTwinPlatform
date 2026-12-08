@@ -359,3 +359,39 @@ def test_assumptions_config(client):
     assert abs(w - 1.0) < 1e-9
     api = client.get("/api/assumptions").json()
     assert {a["key"] for a in api} == keys
+
+
+def test_measurements_long_format(client):
+    """量測長格式:旗標與規則重算一致、可無損還原寬表、錯誤資料會被擋下、品質 API 可取。"""
+    import io
+    import pandas as pd
+    import pytest
+    from networks import measurements as M
+    from networks.north.data import ems_loads as n
+    from networks.south.data import meter_loads as s
+    for path, meters_csv, tc in ((n.EMS_CSV, n.METERS_CSV, "dt"), (s.METERS_CSV, s.METER_LIST, "t")):
+        meters = M.read_meters(meters_csv)
+        long = M.read_long(path, meters)
+        wide = M.to_wide(long, tc, meters)
+        text = wide.astype(object).where(wide.notna(), "")
+        text[tc] = long["time"].drop_duplicates().to_numpy()
+        # 品質旗標必須與規則重算結果一致 (不可手改旗標)
+        assert (M.to_long(text.astype(str), tc, meters)["quality"].to_numpy() == long["quality"].to_numpy()).all()
+    nm = M.read_meters(n.METERS_CSV)
+    from networks.north.data import assets as north_assets
+    vcbs = [r["vcb"] for r in north_assets.tables()["feeders"]]
+    assert [m["feeder"] for m in nm if m["role"] != "total"] == vcbs   # 北電錶清單與饋線主檔一致
+    q = client.get("/api/measurements/quality").json()
+    assert q["north"]["hours"] == 2928 and q["north"]["flags"]["ok"] == 2928 * 13
+    sf = q["south"]["flags"]
+    assert q["south"]["events"] == {"outage": 161, "catchup": 5}
+    assert q["south"]["hours"] == 10224 and sf["outage"] == 161 * 15 and sf["catchup"] == 5 * 15 and sf["negative"] == 26
+    meters = M.read_meters(s.METER_LIST)
+    good = pd.read_csv(s.METERS_CSV, dtype=str, keep_default_na=False).head(17 * 3)
+    for bad in (good.assign(quality=good["quality"].where(good.index != 0, "bogus")),
+                good.assign(meter_id=good["meter_id"].where(good.index != 0, "PM_X99")),
+                good.drop(index=5),
+                pd.concat([good, good.head(1)])):
+        f = io.StringIO(bad.to_csv(index=False))
+        with pytest.raises(M.MeasurementError):
+            M.read_long(f, meters)

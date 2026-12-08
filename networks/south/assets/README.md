@@ -21,8 +21,8 @@
 ### meters.csv — EMS 電錶(17 列)
 | 欄位 | 說明 |
 |---|---|
-| code | 電錶代碼(主鍵),與 EMS 匯出欄名前綴相同,如 PM_E02;**列順序 = 讀檔時檢查的欄位順序**,缺任何一支即報錯 |
-| role | `trafo` 直接對應變壓器 / `total` 某範圍總表 / `sub` 分表(僅參考)/ `virtual` 虛擬總表(不採用)/ `empty` 空表 / `invalid` 讀值與接線矛盾(僅作缺值暫代) |
+| code | 電錶代碼(主鍵),與 EMS 匯出欄名前綴相同,如 PM_E02;**列順序 = 讀檔時檢查的欄位順序**,缺任何一支即報錯;逐時量測長格式 `dataset/readings_hourly.csv` 的 `meter_id` 必須登錄於此 |
+| role | `trafo` 直接對應變壓器 / `total` 某範圍總表 / `sub` 分表(僅參考)/ `virtual` 虛擬總表(不採用)/ `empty` 空表 / `invalid` 讀值與接線矛盾(僅作缺值暫代);`virtual` / `empty` 不參與斷線判定,`empty` 不做零值檢查 |
 | system_total | `Y` = 計入南側系統總用電(互不重疊、涵蓋全部變壓器) |
 | note | 判讀依據 |
 

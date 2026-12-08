@@ -137,6 +137,8 @@ export const ROADMAP: RoadmapItem[] = [
   { title: "全校供電總覽:北/南雙曲線 + KPI 南北合計 + 固定全校基準日", status: "done", note: "2023/05/30 14:00 合計 5,030 kW;從北或南進入結果一致" },
   { title: "規劃模擬北/南分別連動(全校合計)", status: "done", note: "每網各一份模擬、可分別還原;曲線 ◆ 標模擬點" },
   { title: "EMS 原始 Excel 改存精簡資料檔(Excel 不進 git)", status: "done", note: "tools/build_dataset.py 轉檔並逐值比對" },
+  { title: "資料與程式分離:設備主檔 CSV + 參數設定檔 + 量測長格式", status: "done", note: "networks/*/assets/*.csv、config/assumptions.toml、dataset/readings_hourly.csv(time|meter_id|kw|quality 含品質旗標);切換前後數字 0 差異" },
+  { title: "量測資料匯入時序資料庫(TimescaleDB)", status: "planned", note: "長格式可直接匯入;資料量大或串接即時 EMS 時再做" },
   { title: "24 小時潮流:規劃模擬延伸成整天曲線", status: "planned", note: "太陽能依日射量、儲能依電量 kWh 與充放電時段;曲線多一條虛線" },
   { title: "規劃模擬左側「分析功能」選單", status: "done", note: "潮流分析(負載/變壓器/饋線/分散式電源)、新增建物、短路分析、N-1 事故;面板內呈現不捲動" },
   { title: "短路分析(IEC 60909)", status: "done", note: "各母線 I″k / ip / Ith 對照遮斷容量;台電短路容量等為可調假設值" },

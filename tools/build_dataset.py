@@ -3,11 +3,13 @@
 用法 (repo 根目錄,原始 Excel 放在 networks/{north,south}/dataset/):
     python tools/build_dataset.py
 
-輸出 (讀值原封不動,未做任何清洗/平滑;後端讀取後的處理與讀 Excel 時完全相同):
-    networks/north/dataset/ems_feeders_hourly.csv  + .meta.json   (北:各 VCB 饋線逐時)
-    networks/south/dataset/meters_hourly.csv       + .meta.json   (南:17 支電錶逐時)
-轉完會重新讀回並與 Excel 逐值比對,不一致即報錯。
+輸出 長格式 time|meter_id|kw|quality (讀值原封不動,未做任何清洗/平滑;quality 品質旗標自動判定,
+格式與旗標規則見 networks/measurements.py;後端讀取後的處理與讀 Excel 時完全相同):
+    networks/north/dataset/readings_hourly.csv  + .meta.json   (北:總盤 + 各 VCB 饋線逐時)
+    networks/south/dataset/readings_hourly.csv  + .meta.json   (南:17 支電錶逐時)
+電錶代碼須登錄於 networks/{north,south}/assets/meters.csv。轉完會重新讀回並與 Excel 逐值比對,不一致即報錯。
 """
+import io
 import json
 import os
 import sys
@@ -20,6 +22,13 @@ sys.path.insert(0, str(ROOT))
 os.environ["BAYESGRID_FROM_EXCEL"] = "1"   # 強制從 Excel 讀
 
 
+def _write_long(wide: pd.DataFrame, time_col: str, meters_csv: Path, out: Path) -> None:
+    """寬表 → 長格式檔。先以 CSV 文字序列化 (保留讀值原始寫法,如 153 / 3.5),再轉長格式並標品質旗標。"""
+    from networks import measurements as M
+    text = pd.read_csv(io.StringIO(wide.to_csv(index=False)), dtype=str, keep_default_na=False)
+    M.write_long(M.to_long(text, time_col, M.read_meters(meters_csv)), out)
+
+
 def main():
     from networks.north.data import ems_loads as n
     from networks.south.data import meter_loads as s
@@ -29,7 +38,7 @@ def main():
     allr = n.read_feeder_ems_all_raw()
     main_raw = n._read_ems_raw()
     north_files = [Path(f).name for f in sorted(glob.glob(str(n._EMS_DIR / "11*(北)*")))]
-    allr.to_csv(n.EMS_CSV, index=False)
+    _write_long(allr, "dt", n.METERS_CSV, n.EMS_CSV)
     n.EMS_META.write_text(json.dumps({
         "files": north_files,
         "main_period": [str(main_raw["dt"].min()), str(main_raw["dt"].max())],
@@ -39,7 +48,7 @@ def main():
     # 南
     raw = s.read_raw()
     meta = s.dataset_meta()
-    raw.reset_index().to_csv(s.METERS_CSV, index=False)
+    _write_long(raw.reset_index(), "t", s.METER_LIST, s.METERS_CSV)
     s.METERS_META.write_text(json.dumps({**meta, "rows": len(raw)}, ensure_ascii=False, indent=2), encoding="utf-8")
 
     # 讀回比對 (CSV 路徑)
