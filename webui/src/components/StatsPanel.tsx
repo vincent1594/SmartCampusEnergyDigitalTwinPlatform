@@ -134,8 +134,9 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
       <div style={{ color: C.muted, fontSize: 12 }}>{label}{demo && Demo}</div>
       <div style={{ color: accent, fontSize: 20, fontWeight: 700, textShadow: dark ? `0 0 10px ${accent}66` : "none", lineHeight: 1.3, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
         {value}<span style={{ fontSize: 11, color: C.text, marginInlineStart: 3 }}>{unit}</span>
-        {extra && <span style={{ fontSize: 10, color: C.muted, marginInlineStart: 4 }}>/ {extra}</span>}
       </div>
+      {/* 附註獨立一行 (不與數值擠同一行,避免窄螢幕被字卡右緣截斷) */}
+      {extra && <div style={{ fontSize: 10.5, color: C.muted, lineHeight: 1.3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{extra}</div>}
     </div>
     </Tooltip>
   );
@@ -283,18 +284,18 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
       </div>
 
       <div style={{ display: "flex", gap: 8 }}>
-        <Kpi label={lbl("總負載")} value={<CountUp value={dash.total_load_kw} decimals={0} />} unit="kW" accent={C.accent} extra={`購 ${Math.round(dash.grid_import_kvar)} kVAR`} icon={<ThunderboltOutlined />}
-          tip={`購 ${Math.round(dash.grid_import_kvar)} kVAR = 向台電購買的虛功 (電容補償後,與系統總功因一致);負載本身虛功 (補償前) ${Math.round(dash.total_load_kvar)} kVAR`} />
-        <Kpi label={lbl("系統損耗")} value={<CountUp value={dash.system_loss_kw} decimals={1} />} unit="kW" accent="#fa8c16" extra={`${Math.round(dash.system_loss_kvar)} kVAR`} icon={<FireOutlined />}
+        <Kpi label={lbl("總負載")} value={<CountUp value={dash.total_load_kw} decimals={0} />} unit="kW" accent={C.accent} extra={`台電購入虛功 ${Math.round(dash.grid_import_kvar)} kVAR`} icon={<ThunderboltOutlined />}
+          tip={`台電購入虛功 ${Math.round(dash.grid_import_kvar)} kVAR = 向台電購買的虛功 (電容補償後,與系統總功因一致);負載本身虛功 (補償前) ${Math.round(dash.total_load_kvar)} kVAR`} />
+        <Kpi label={lbl("系統損耗")} value={<CountUp value={dash.system_loss_kw} decimals={1} />} unit="kW" accent="#fa8c16" extra={`虛功損耗 ${Math.round(dash.system_loss_kvar)} kVAR`} icon={<FireOutlined />}
           tip="虛功損耗:幾乎全在變壓器 (激磁 + 漏抗),電纜可忽略" />
       </div>
       <div style={{ display: "flex", gap: 8 }}>
-        <Kpi label={lbl("最低電壓")} value={<CountUp value={dash.min_voltage_pu} decimals={4} />} unit="pu" accent={dash.min_voltage_pu < 0.95 ? "#ff4d4f" : "#52c41a"} extra={bldCode(pf)} icon={<DashboardOutlined />} />
-        <Kpi label={lbl("最大變壓器")} value={<CountUp value={dash.max_transformer_load_ratio_percent} decimals={1} />} unit="%" accent="#faad14" extra={maxTr ? (trafoBldg?.[maxTr.transformer_name] ? `${trafoBldg[maxTr.transformer_name]}棟` : maxTr.transformer_name) : undefined} icon={<DeploymentUnitOutlined />} />
+        <Kpi label={lbl("最低電壓")} value={<CountUp value={dash.min_voltage_pu} decimals={4} />} unit="pu" accent={dash.min_voltage_pu < 0.95 ? "#ff4d4f" : "#52c41a"} extra={bldCode(pf) && `發生在 ${bldCode(pf)}`} icon={<DashboardOutlined />} />
+        <Kpi label={lbl("最大變壓器")} value={<CountUp value={dash.max_transformer_load_ratio_percent} decimals={1} />} unit="%" accent="#faad14" extra={maxTr ? `發生在 ${trafoBldg?.[maxTr.transformer_name] ? `${trafoBldg[maxTr.transformer_name]}棟` : maxTr.transformer_name}` : undefined} icon={<DeploymentUnitOutlined />} />
       </div>
       <div style={{ display: "flex", gap: 8 }}>
-        <Kpi label={lbl("系統總功因")} value={<CountUp value={sysPf} decimals={2} />} accent={pfColor} icon={<PercentageOutlined />} />
-        <Kpi label={lbl("目前碳排放")} value={<CountUp value={(dash.grid_import_kw || 0) * CO2_EF} format={(n) => Math.round(n).toLocaleString()} />} unit="kg/h" accent="#9e7d4e" icon={<CloudOutlined />} />
+        <Kpi label={lbl("系統總功因")} value={<CountUp value={sysPf} decimals={2} />} accent={pfColor} extra="台電進線端 (計費點)" icon={<PercentageOutlined />} />
+        <Kpi label={lbl("目前碳排放")} value={<CountUp value={(dash.grid_import_kw || 0) * CO2_EF} format={(n) => Math.round(n).toLocaleString()} />} unit="kg/h" accent="#9e7d4e" extra={`排放係數 ${CO2_EF} kg/kWh`} icon={<CloudOutlined />} />
       </div>
 
       {/* 日負載曲線 */}
