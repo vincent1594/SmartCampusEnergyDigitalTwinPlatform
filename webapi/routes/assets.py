@@ -23,7 +23,7 @@ def list_transformers():
     return asset_service.list_transformers()
 
 
-# 單線圖 ⇄ EMS 電錶對應表 + 資料品質 (目前僅南電錶;北電錶 EMS 為饋線層級,無逐台電錶)
+# 單線圖 ⇄ EMS 電錶對應表 + 資料品質 (南:逐台電錶;北:EMS 只有饋線電錶 → 饋線實測 × 拆分比例)
 @router.get("/meters", response_model=MeterReport)
 def meter_report():
     r = asset_service.meter_report()

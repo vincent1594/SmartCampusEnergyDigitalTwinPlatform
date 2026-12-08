@@ -247,7 +247,7 @@ python -m uvicorn webapi.main:app --reload --port 8126
 | `POST /api/scenario/forecast` | 指定時點 + PV → XGBoost 預測負載後模擬 |
 | `GET /api/scenario/forecast-day[?date=]` | 某日 24h 實測潮流快照(日負載曲線;預設為該網尖峰日) |
 | `GET /api/scenario/forecast-day/dates` | 日負載曲線可選日期(24h 皆有實測;標示尖峰日、經修正日) |
-| `GET /api/assets/meters` | 南電錶:單線圖 ⇄ 電錶對應表 + 資料品質報告(驗證中心) |
+| `GET /api/assets/meters` | 單線圖 ⇄ EMS 電錶對應表 + 資料品質(南:逐台電錶;北:饋線電錶 × 拆分比例,標直接/校正/容量估算) |
 | `GET /api/campus/day-curve`(無電網前綴) | 全校:兩網共同日子 + 合計尖峰;`default` = 全校基準日 |
 
 分層:`routes → services → mappers(翻譯)→ engine(橋接既有 builder/power_flow)`。

@@ -6,14 +6,16 @@ import { api } from "../api/client";
 import type { MeterMappingRow, MeterReport } from "../api/types";
 import { downloadCSV, stamp } from "../lib/csv";
 
-const METHOD: Record<MeterMappingRow["method"], { label: string; color: string; tip: string }> = {
+export const METHOD: Record<MeterMappingRow["method"], { label: string; color: string; tip: string }> = {
   direct: { label: "直接", color: "green", tip: "變壓器 = 對應電錶直接相加" },
   split: { label: "比例拆", color: "orange", tip: "多台變壓器共用一支總表,依 Excel 平均負載比例拆分 (假設)" },
   scaled: { label: "殘差分攤", color: "blue", tip: "分表 × (E01 總表 / Σ分表),把未設分表的殘差依比例分攤,使 E 棟 5 台加總 = E01" },
   fallback: { label: "實測+暫代", color: "gold", tip: "主電錶實測;主電錶缺值時段以替代估算暫代,該日標為經修正、不參與基準挑選" },
+  calibrated: { label: "實測校正拆", color: "cyan", tip: "饋線實測依各棟實測用電比例拆分" },
+  capacity: { label: "容量比例拆", color: "default", tip: "饋線實測依變壓器容量比例拆分 (估算,未經逐台量測)" },
 };
 
-const kw = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleString(undefined, { maximumFractionDigits: 1 }));
+export const kw = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleString(undefined, { maximumFractionDigits: 1 }));
 
 export default function SouthMeterMapping() {
   const [data, setData] = useState<MeterReport>();

@@ -7,6 +7,7 @@ import {
   type Tier,
 } from "../lib/provenance";
 import SouthMeterMapping from "../components/SouthMeterMapping";
+import NorthMeterMapping from "../components/NorthMeterMapping";
 
 const TIER_ORDER: Tier[] = ["measured", "model", "assumption", "placeholder"];
 const ROADMAP_COL = [
@@ -99,6 +100,11 @@ export default function VerificationCenter() {
               {MODEL_RECON.missing.map((m) => <div key={m.name} style={{ fontSize: 12, padding: "3px 0" }}><b>{m.name}</b> <span style={{ color: "#999" }}>{m.detail}</span></div>)}
             </>
           ),
+        },
+        {
+          key: "north",
+          label: <span>北電錶 單線圖 ⇄ EMS 饋線電錶對應 <span style={{ color: "#999", fontSize: 12 }}>· 只有饋線電錶:3 台直接實測、VCB3 實測校正、其餘依容量拆(估算)</span></span>,
+          children: <NorthMeterMapping />,
         },
         {
           key: "south",

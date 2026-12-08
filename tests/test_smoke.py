@@ -119,7 +119,7 @@ def test_south_meter_api(client):
     j = r.json()
     assert len(j["rows"]) == 14
     assert sum(x["base_kw"] for x in j["rows"]) == pytest.approx(BASELINE["south"]["total_load_kw"], rel=0.001)
-    assert client.get("/api/north/assets/meters").status_code == 404
+    assert client.get("/api/north/assets/meters").status_code == 200   # 北:饋線電錶對應 (見 test_north_meter_mapping)
 
 
 @pytest.mark.parametrize("nid", NETWORK_IDS)
@@ -197,3 +197,21 @@ def test_north_pv_reduces_grid_purchase():
     a, b = sum(compute_ems_loads(ts, 0.0).values()), sum(compute_ems_loads(ts, 0.8).values())
     pv = sum(pv_output_by_load(0.8).values())
     assert pv > 300 and abs((a - b) - pv) < 1e-6
+
+
+def test_north_meter_mapping(client):
+    """北電錶 饋線電錶對應:各台加總 = 平台基準;單台饋線 = 饋線實測;每條饋線各台加總 = 饋線實測。"""
+    from networks.north.data.ems_loads import get_feeder_kw
+    r = client.get("/api/north/assets/meters").json()
+    rows = r["rows"]
+    total = client.get("/api/north/dashboard").json()["total_load_kw"]
+    assert abs(sum(x["base_kw"] for x in rows) - total) < 1.0
+    fk = get_feeder_kw(r["base_timestamp"])
+    by_vcb = {}
+    for x in rows:
+        by_vcb[x["vcb"]] = by_vcb.get(x["vcb"], 0.0) + x["base_kw"]
+    for v, s in by_vcb.items():
+        assert abs(s - fk[v]) < 0.5, v
+    direct = {x["transformer"] for x in rows if x["method"] == "direct"}
+    assert direct == {"TR_P", "TR_CD", "TR_J"}
+    assert r["quality"]["method_counts"] == {"direct": 3, "calibrated": 8, "capacity": 26}
