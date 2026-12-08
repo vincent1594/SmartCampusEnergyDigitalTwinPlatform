@@ -1,7 +1,7 @@
 import {
   AlertOutlined, ApartmentOutlined, AppstoreOutlined, BarChartOutlined, DashboardOutlined,
   DownOutlined, EnvironmentOutlined, FileTextOutlined, FundProjectionScreenOutlined,
-  HomeOutlined, SafetyCertificateOutlined, SunOutlined, ThunderboltOutlined, UserOutlined,
+  HomeOutlined, SafetyCertificateOutlined, ThunderboltOutlined, UserOutlined,
 } from "@ant-design/icons";
 import { Layout, Menu, Popover, Space, message } from "antd";
 import { useEffect } from "react";
@@ -16,7 +16,6 @@ const { Header, Content } = Layout;
 const topNav = [
   { key: "/", label: "校園總覽" },
   { key: "/assets", label: "設備查詢" },
-  { key: "/microgrid", label: "微電網" },
   { key: "/scenario", label: "規劃模擬" },
   { key: "/demand", label: "能源管理" },
   { key: "/tree", label: "決策樹分析" },
@@ -28,7 +27,7 @@ const topNav = [
 const topIcon: Record<string, ReactNode> = {
   "/": <DashboardOutlined />, "/map": <EnvironmentOutlined />, "/buildings": <HomeOutlined />,
   "/assets": <AppstoreOutlined />, "/scenario": <FundProjectionScreenOutlined />,
-  "/demand": <ThunderboltOutlined />, "/microgrid": <SunOutlined />, "/eui": <BarChartOutlined />,
+  "/demand": <ThunderboltOutlined />, "/eui": <BarChartOutlined />,
   "/tree": <ApartmentOutlined />, "/alarms": <AlertOutlined />, "/report": <FileTextOutlined />,
   "/verify": <SafetyCertificateOutlined />,
 };
