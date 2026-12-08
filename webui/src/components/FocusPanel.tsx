@@ -13,41 +13,58 @@ import LoadRatioTag from "./LoadRatioTag";
 
 const kindStep: Record<string, string> = { source: "台電進線", vcb: "VCB", feeder: "饋線", transformer: "變壓器", building: "建築" };
 
-// 未選取時的右欄總覽:負載率最高設備 + 用電最高建築 + 需留意數(皆可點跳焦點)
-function OverviewSummary({ buildings, trafos, dash, onPick }: {
-  buildings: BuildingSummary[]; trafos: TransformerDetail[]; dash?: DashboardSummary;
-  onPick: (f: Focus) => void;
+/** 全校總覽用:單一電網的建物 + 變壓器 (南、北各一筆)。 */
+export interface NetOverview { net: string; buildings: BuildingSummary[]; trafos: TransformerDetail[] }
+
+// 未選取時的右欄總覽:全校 (南+北電錶合計) 負載率最高設備 + 用電最高建築 + 需留意數 (皆可點跳焦點;
+// 點他系統項目由 onPick 切換電網)。模擬情境只屬於作用中電網,故只套到該網設備。
+function OverviewSummary({ nets, onPick }: {
+  nets: NetOverview[];
+  onPick: (net: string, f: Focus) => void;
 }) {
   const ratioColor = (r: number) => (r > 100 ? "#cf1322" : r >= 80 ? "#fa8c16" : r >= 50 ? "#1677ff" : "#52c41a");
 
   // 套用作用中模擬情境的變壓器負載率(無情境則用 base)
   const { scenario, scenarioKind } = useNetScenario();
+  const curNet = getNetwork();
   const sMap = useMemo(() => new Map(scenario?.transformer_loadings.map((t) => [t.transformer_id, t.load_ratio_percent]) ?? []), [scenario]);
-  const effR = (t: TransformerDetail) => (scenario ? sMap.get(t.id) ?? t.load_ratio_percent ?? 0 : t.load_ratio_percent ?? 0);
+  const effR = (net: string, t: TransformerDetail) =>
+    (scenario && net === curNet ? sMap.get(t.id) ?? t.load_ratio_percent ?? 0 : t.load_ratio_percent ?? 0);
 
+  const allTrafos = useMemo(() => nets.flatMap((n) => n.trafos.map((t) => ({ net: n.net, t }))), [nets]);
   const topTrafos = useMemo(
-    () => [...trafos].filter((t) => t.load_ratio_percent != null)
-      .sort((a, b) => effR(b) - effR(a)).slice(0, 5),
-    [trafos, scenario],   // eslint-disable-line react-hooks/exhaustive-deps
+    () => allTrafos.filter(({ t }) => t.load_ratio_percent != null)
+      .sort((a, b) => effR(b.net, b.t) - effR(a.net, a.t)).slice(0, 5),
+    [allTrafos, scenario],   // eslint-disable-line react-hooks/exhaustive-deps
   );
   // 建築在情境下的用電:依其變壓器負載率變化等比例縮放(情境率/基準率),使「用電最高建築」隨拖曳連動
-  const trByName = useMemo(() => new Map(trafos.map((t) => [t.name, t])), [trafos]);
+  const trByName = useMemo(() => new Map(allTrafos.map(({ net, t }) => [`${net}:${t.name}`, t])), [allTrafos]);
   const topZones = useMemo(() => {
-    const m = new Map<string, { letter: string; name: string; load: number; repId: string }>();
-    for (const b of buildings) {
+    const m = new Map<string, { net: string; letter: string; name: string; load: number; repId: string }>();
+    for (const { net, buildings } of nets) for (const b of buildings) {
       const L = buildingLetter(b.id);
-      const t = trByName.get(b.transformer_name);
+      const t = trByName.get(`${net}:${b.transformer_name}`);
       let f = 1;
-      if (scenario && t) {
+      if (scenario && net === curNet && t) {
         const baseR = t.load_ratio_percent ?? 0;
         f = baseR > 0 ? (sMap.get(t.id) ?? baseR) / baseR : 1;
       }
-      const z = m.get(L) ?? { letter: L, name: b.name.replace(/\s*\(.*\)/, ""), load: 0, repId: b.id };
+      const z = m.get(L) ?? { net, letter: L, name: b.name.replace(/\s*\(.*\)/, ""), load: 0, repId: b.id };
       z.load += b.estimated_load_kw * f; m.set(L, z);
     }
     return [...m.values()].sort((a, b) => b.load - a.load).slice(0, 5);
-  }, [buildings, trByName, scenario, sMap]);
-  const watch = useMemo(() => trafos.filter((t) => effR(t) >= 80).length, [trafos, scenario]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [nets, trByName, scenario, sMap, curNet]);
+  const watch = useMemo(() => allTrafos.filter(({ net, t }) => effR(net, t) >= 80).length, [allTrafos, scenario]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // 供電建築 = 兩系統建物字母聯集 + 受電站 (北 X 非負載建物需另計;南 H1 本身即建物,聯集自動去重)
+  const buildingCount = useMemo(() => {
+    const letters = new Set<string>();
+    for (const { net, buildings } of nets) {
+      for (const b of buildings) letters.add(buildingLetter(b.id));
+      if (buildings.length && SOURCE_LETTER_BY_NET[net]) letters.add(SOURCE_LETTER_BY_NET[net]);
+    }
+    return letters.size;
+  }, [nets]);
+  const netLabel = (net: string) => (net === "south" ? "南" : "北");
   const maxZone = topZones[0]?.load || 1;
   const Row = ({ left, right, bar, color, onClick }: { left: ReactNode; right: ReactNode; bar: number; color: string; onClick: () => void }) => (
     <div onClick={onClick} style={{ position: "relative", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12.5, padding: "5px 8px", marginBottom: 4, borderRadius: 5, overflow: "hidden", background: "#fafafa", cursor: "pointer" }}>
@@ -65,22 +82,22 @@ function OverviewSummary({ buildings, trafos, dash, onPick }: {
           : <span style={{ fontSize: 11, color: "#bbb" }}>點地圖 / 清單看細節</span>}
       </div>
       <div style={{ display: "flex", gap: 6, color: "#888", fontSize: 12, marginBottom: 10 }}>
-        <span>供電建築 <b style={{ color: "#555" }}>{dash?.substation_count != null ? dash.substation_count + 1 : "—"}</b> 棟</span>
+        <span>{nets.length > 1 ? "全校" : ""}供電建築 <b style={{ color: "#555" }}>{buildingCount || "—"}</b> 棟</span>
         <span>·</span>
-        <span>變壓器 <b style={{ color: "#555" }}>{trafos.length}</b> 台</span>
+        <span>變壓器 <b style={{ color: "#555" }}>{allTrafos.length}</b> 台</span>
         {watch > 0 && <><span>·</span><span style={{ color: "#fa8c16" }}>{watch} 台負載 ≥80%</span></>}
       </div>
 
       <div style={{ fontSize: 12.5, fontWeight: 600, color: "#666", margin: "0 0 6px" }}>負載率最高設備</div>
-      {topTrafos.map((t) => {
-        const r = effR(t);
-        return <Row key={t.id} bar={r} color={ratioColor(r)} onClick={() => onPick({ kind: "transformer", id: t.id, label: t.name })}
-          left={<>{t.name} <span style={{ color: "#aaa" }}>{t.capacity_kva}kVA</span></>} right={`${r.toFixed(0)}%`} />;
+      {topTrafos.map(({ net, t }) => {
+        const r = effR(net, t);
+        return <Row key={`${net}:${t.id}`} bar={r} color={ratioColor(r)} onClick={() => onPick(net, { kind: "transformer", id: t.id, label: t.name })}
+          left={<>{nets.length > 1 && <span style={{ color: "#aaa" }}>{netLabel(net)} </span>}{t.name} <span style={{ color: "#aaa" }}>{t.capacity_kva}kVA</span></>} right={`${r.toFixed(0)}%`} />;
       })}
 
       <div style={{ fontSize: 12.5, fontWeight: 600, color: "#666", margin: "12px 0 6px" }}>用電最高建築</div>
       {topZones.map((z) => (
-        <Row key={z.letter} bar={(z.load / maxZone) * 100} color="#1677ff" onClick={() => onPick({ kind: "building", id: z.repId, label: `${z.letter}棟` })}
+        <Row key={z.letter} bar={(z.load / maxZone) * 100} color="#1677ff" onClick={() => onPick(z.net, { kind: "building", id: z.repId, label: `${z.letter}棟` })}
           left={<><b>{z.letter}</b> {z.name.slice(0, 8)}</>} right={`${z.load.toFixed(0)} kW`} />
       ))}
     </div>
@@ -179,7 +196,11 @@ function PathView({ nodes, onPick, local, onOpenMicrogrid }: {
   );
 }
 
-export default function FocusPanel({ buildings, trafos, dash }: { buildings: BuildingSummary[]; trafos: TransformerDetail[]; dash?: DashboardSummary }) {
+export default function FocusPanel({ buildings, trafos, dash, overview, onPickOverview }: {
+  buildings: BuildingSummary[]; trafos: TransformerDetail[]; dash?: DashboardSummary;
+  overview?: NetOverview[];                              // 全校總覽 (南+北);未給則只用作用中電網
+  onPickOverview?: (net: string, f: Focus) => void;      // 總覽點到他系統項目 → 由頁面切換電網
+}) {
   const { focus, setFocus } = useFocus();
   const navigate = useNavigate();
   const [bd, setBd] = useState<BuildingDetail | null>(null);
@@ -214,7 +235,10 @@ export default function FocusPanel({ buildings, trafos, dash }: { buildings: Bui
     else if (focus.kind === "vcb") api.vcbs().then((vs) => setVcb(vs.find((v) => v.id === focus.id) ?? null));
   }, [focus]);
 
-  if (!focus) return <OverviewSummary buildings={buildings} trafos={trafos} dash={dash} onPick={setFocus} />;
+  if (!focus) {
+    const nets = overview?.length ? overview : [{ net: getNetwork(), buildings, trafos }];
+    return <OverviewSummary nets={nets} onPick={onPickOverview ?? ((_net, f) => setFocus(f))} />;
+  }
 
   // ---- 受電站(依當前系統:北 X / 南 H1)----
   if (focus.kind === "source") {
