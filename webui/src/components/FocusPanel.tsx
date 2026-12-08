@@ -32,8 +32,8 @@ function SectionTitle({ children, extra }: { children: ReactNode; extra?: ReactN
 }
 
 /** 卡片標題列:類型標籤 + 大標題 (+ 右側附註),下方可接一行副標。 */
-function Header({ tags, title, right, sub, back }: {
-  tags: [string, string][]; title: ReactNode; right?: ReactNode; sub?: ReactNode; back?: ReactNode;
+function Header({ tags, title, right, sub, back, subTinyHide }: {
+  tags: [string, string][]; title: ReactNode; right?: ReactNode; sub?: ReactNode; back?: ReactNode; subTinyHide?: boolean;
 }) {
   return (
     <div>
@@ -43,7 +43,7 @@ function Header({ tags, title, right, sub, back }: {
         <b style={{ fontSize: "var(--fp-title)", color: "#1f1f1f", lineHeight: 1.3 }}>{title}</b>
         {right}
       </div>
-      {sub && <div style={{ marginTop: 4, fontSize: "var(--fp-small)", color: "#888" }}>{sub}</div>}
+      {sub && <div className={subTinyHide ? "fp-tiny-hide" : undefined} style={{ marginTop: 4, fontSize: "var(--fp-small)", color: "#888" }}>{sub}</div>}
     </div>
   );
 }
@@ -72,7 +72,7 @@ function RatioRow({ name, sub, ratio, onClick }: { name: ReactNode; sub?: ReactN
     <div onClick={onClick} style={{ ...rowBox, display: "grid", gridTemplateColumns: "minmax(0, 1fr) clamp(60px, 26%, 110px) 46px", cursor: onClick ? "pointer" : undefined }}>
       <div style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
         <span style={{ fontSize: "var(--fp-body)", color: "#1f1f1f" }}>{name}</span>
-        {sub && <span className="fp-secondary" style={{ fontSize: "var(--fp-small)", color: "#999", marginLeft: 6 }}>{sub}</span>}
+        {sub && <span style={{ fontSize: "var(--fp-small)", color: "#8c8c8c", marginLeft: 6 }}>{sub}</span>}
       </div>
       <div style={{ height: 8, borderRadius: 4, background: "#eef0f3", overflow: "hidden" }}>
         <div style={{ width: `${Math.min(100, Math.max(0, ratio ?? 0))}%`, height: "100%", borderRadius: 4, background: ratioBarColor(ratio) }} />
@@ -257,10 +257,11 @@ function PathView({ nodes, onPick, local }: {
   const KIND_COLOR: Record<string, string> = { source: "#722ed1", vcb: "#13c2c2", feeder: "#2f54eb", transformer: "#9254de", building: "#1677ff" };
   // 每一步 flex 平均撐開 → 路徑填滿剩餘高度;左側連線跟著拉長
   return (
-    <div className="fp-grow" style={{ display: "flex", flexDirection: "column" }}>
+    <div className="fp-grow" style={{ display: "flex", flexDirection: "column", minHeight: "auto" }}>
       {rows.map((r, i) => {
         const last = i === rows.length - 1;
-        const step = { display: "flex", gap: 12, flex: last ? "0 0 auto" : "1 1 auto", minHeight: 0 } as const;
+        // 步驟最矮 = 文字高度 (不可被壓到重疊);空間有餘才撐開
+        const step = { display: "flex", gap: 12, flex: last ? "0 0 auto" : "1 1 auto" } as const;
         const rail = (color: string) => (
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: 14, flex: "none", paddingTop: 4 }}>
             {dot(color)}
@@ -271,7 +272,7 @@ function PathView({ nodes, onPick, local }: {
           <div key="bus" style={step}>
             {rail("#52c41a")}
             <div style={{ paddingBottom: 6, minWidth: 0 }}>
-              <div style={{ fontSize: "var(--fp-small)", color: "#8c8c8c" }}>低壓母線 + 本地電源</div>
+              <div className="fp-tiny-hide" style={{ fontSize: "var(--fp-small)", color: "#8c8c8c" }}>低壓母線 + 本地電源</div>
               <div style={{ fontSize: "var(--fp-body)", color: "#1f1f1f" }}>{local!.bus}{local!.busKv ? ` ${Math.round(local!.busKv * 1000)}V` : ""}</div>
               <div style={{ fontSize: "var(--fp-small)", color: "#666" }}>
                 {(["pv", "ess", "gen"] as const).map((k) => kindSummary(k)).filter(Boolean).map((s, j) => (
@@ -295,7 +296,7 @@ function PathView({ nodes, onPick, local }: {
             onClick={clickable ? () => onPick({ kind: n.kind as Focus["kind"], id: n.id, label: n.name }) : undefined}>
             {rail(KIND_COLOR[n.kind] ?? "#bfbfbf")}
             <div style={{ paddingBottom: last ? 0 : 6, minWidth: 0 }}>
-              <div style={{ fontSize: "var(--fp-small)", color: "#8c8c8c", lineHeight: 1.4 }}>{kindStep[n.kind]}</div>
+              <div className="fp-tiny-hide" style={{ fontSize: "var(--fp-small)", color: "#8c8c8c", lineHeight: 1.4 }}>{kindStep[n.kind]}</div>
               <div style={{ fontSize: "var(--fp-body)", color: clickable ? "#1677ff" : "#1f1f1f", lineHeight: 1.4 }}>
                 {n.name}
                 {n.kind === "transformer" && local && local.exportKw > 0.5 && <Tag color="orange" style={{ marginLeft: 6 }}>逆送 {local.exportKw.toFixed(1)} kW</Tag>}
@@ -372,13 +373,13 @@ export default function FocusPanel({ buildings, trafos, dash, overview, onPickOv
       <>
         <SectionTitle extra="點擊看該 VCB">各 VCB 供電 {rows.length} 路</SectionTitle>
         <div className={grow ? "fp-grid2" : undefined} style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: "var(--fp-gap)",
-          ...(grow ? {} : { gridAutoRows: "clamp(38px, 6.4cqh, 60px)" }) }}>
+          ...(grow ? {} : { gridAutoRows: "clamp(var(--fp-tile-min), 6.4cqh, 60px)" }) }}>
           {rows.map((v) => {
             const [code, ...rest] = v.name.split(/\s+[·-]\s+/);   // 北 "VCB1 · N Y" / 南 "VCB1 - H1_BUS"
             const cap = v.letters.size === 0;                        // 電容補償饋線:不供電建築
             return (
               <div key={v.id} onClick={() => setFocus({ kind: "vcb", id: v.id, label: v.name })}
-                style={{ ...rowBox, flexDirection: "column", alignItems: "flex-start", justifyContent: "center", gap: 2, cursor: "pointer", padding: "0 10px" }}>
+                style={{ ...rowBox, flexDirection: "column", alignItems: "flex-start", justifyContent: "center", gap: 0, lineHeight: 1.3, cursor: "pointer", padding: "0 10px" }}>
                 <div style={{ fontSize: "var(--fp-body)", color: "#1f1f1f", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>
                   <b>{code}</b>{rest.length > 0 && <span className="fp-secondary" style={{ color: "#888", fontSize: "var(--fp-small)" }}> · {rest.join(" · ")}</span>}
                 </div>
@@ -429,7 +430,7 @@ export default function FocusPanel({ buildings, trafos, dash, overview, onPickOv
     return (
       <div className="fp">
         <Header tags={isSource ? [["受電站", "purple"], ["建築", "blue"]] : [["建築", "blue"]]}
-          title={<>{letter} 棟{fullName && <span style={{ fontWeight: 500 }}> · {fullName}</span>}</>}
+          title={<>{letter} 棟{fullName && <span style={{ fontWeight: 500 }}> · {fullName}</span>}</>} subTinyHide={isSource}
           sub={isSource
             ? <>台電 11.4kV 進線 · {dash?.vcb_count ?? "—"} 路 VCB 匯集 · {side} {dash?.substation_count != null ? dash.substation_count + 1 : "—"} 棟 / {dash ? Math.round(dash.total_load_kw).toLocaleString() : "—"} kW</>
             : <>供電來自 {vcbName}</>} />
@@ -441,7 +442,8 @@ export default function FocusPanel({ buildings, trafos, dash, overview, onPickOv
         ]} />
         {isSource && vcbOverview(3, false)}
         <SectionTitle extra="點擊看細節">變壓器 {zoneTrafos.length} 台</SectionTitle>
-        <div className="fp-list">
+        {/* 空間不足時清單列先縮 (最矮 28px),讓供電路徑保有完整文字 */}
+        <div className="fp-list" style={{ flex: "0 1 auto", minHeight: `calc(${zoneTrafos.length} * var(--fp-row-min) + ${Math.max(0, zoneTrafos.length - 1)} * var(--fp-gap))` }}>
           {zoneTrafos.map((t) => (
             <RatioRow key={t.id} name={t.name} sub={`${t.capacity_kva} kVA`} ratio={trRatio(t.id, t.load_ratio_percent)}
               onClick={() => setFocus({ kind: "transformer", id: t.id, label: t.name })} />

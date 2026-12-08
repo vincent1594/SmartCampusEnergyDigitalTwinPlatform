@@ -108,13 +108,20 @@ body.rt-resizing, body.rt-resizing * { cursor: col-resize !important; user-selec
   --fp-gap: clamp(4px, 0.8cqh, 9px);
   --fp-sec: clamp(8px, 1.7cqh, 18px);
   --fp-row: clamp(32px, 5.6cqh, 54px);
+  --fp-row-min: 28px;
+  --fp-tile-min: 34px;
 }
 .fp > * { flex: none; }
 .fp-list { display: flex; flex-direction: column; gap: var(--fp-gap); min-height: 0; }
-.fp-list > * { flex: 0 1 var(--fp-row); min-height: 26px; }
+.fp-list > * { flex: 0 1 var(--fp-row); min-height: var(--fp-row-min); }
 .fp-list.grow { flex: 1 1 0; }
 .fp-list.grow > * { flex: 1 1 0; max-height: clamp(44px, 9cqh, 84px); }
 .fp-grid2 { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 1fr); gap: var(--fp-gap); }
 .fp-grow { flex: 1 1 0 !important; min-height: 0; }
 .fp-list.grow.fp-info > * { max-height: none; }
 @container (max-height: 640px) { .fp-secondary { display: none !important; } }
+/* 很矮 (筆電 + 瀏覽器工具列) → 供電路徑只留名稱,類型由圓點顏色區分 */
+@container (max-height: 560px) {
+  .fp-tiny-hide { display: none !important; }
+  .fp { --fp-sec: 5px; --fp-gap: 3px; --fp-row-min: 24px; --fp-tile-min: 32px; }
+}
