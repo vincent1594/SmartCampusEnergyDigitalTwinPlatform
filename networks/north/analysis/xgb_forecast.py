@@ -24,7 +24,7 @@ XGBoost 饋線負載預測 —— 11 條饋線 VCB1~VCB11 各一個 regressor (V
 
 用法:
     python analysis/xgb_forecast.py        # 訓練基礎模型 + 6月測試評估 + 存模型
-之後情境 method="xgboost" 會用存好的模型 predict_feeder_kw(timestamp) 預測。
+模型用於需量預測 (demand_service)、EUI 與帳單試算;規劃模擬已不使用。
 """
 
 import sys
@@ -118,18 +118,6 @@ def train_and_evaluate(save=True):
         joblib.dump(models, MODEL_FILE)
         print(f"✓ 模型已存: {MODEL_FILE}")
     return models
-
-
-def predict_feeder_kw(timestamp):
-    """用訓練好的模型預測某時刻各饋線 kW → {VCBx: kw}。無模型則自動先訓練。"""
-    import joblib
-    if not MODEL_FILE.exists():
-        train_and_evaluate(save=True)
-    models = joblib.load(MODEL_FILE)
-    X = _features(pd.Series([pd.Timestamp(timestamp)]))
-    out = {c: float(max(0.0, models[c].predict(X)[0])) for c in FEEDER_COLS}
-    out["VCB12"] = 0.0
-    return out
 
 
 # ── 行事曆感知模型 (需量逐時預測專用) ──────────────────────────────
@@ -302,13 +290,6 @@ def predict_day_feeders(date, lag=True):
                 for c in FEEDER_COLS:
                     kw[c][h] = cal[h][c]
     return [{c: float(kw[c][h]) for c in FEEDER_COLS} for h in range(24)]
-
-
-def compute_xgb_loads(timestamp, pv_factor=0.8):
-    """XGBoost 法(絕對): 預測各饋線 kW → 按容量/VCB3校正分到負載點 (考慮 PV)。"""
-    from networks.north.data.ems_loads import _distribute, _calib_weights
-    from networks.north.data.pv import pv_output_by_load
-    return _distribute(predict_feeder_kw(timestamp), pv_output_by_load(pv_factor), _calib_weights())
 
 
 if __name__ == "__main__":

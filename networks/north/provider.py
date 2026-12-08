@@ -16,7 +16,7 @@ DISPLAY_NAME = "北電錶"
 # 本網對外開放的功能 (路由層以 require_capability 把關)。北電錶資料齊全,全開。
 CAPABILITIES = {
     "dashboard", "topology", "powerflow", "assets", "buildings", "scenario",
-    "demand", "eui", "tree", "forecast", "daycurve",
+    "demand", "eui", "tree", "daycurve",
 }
 
 

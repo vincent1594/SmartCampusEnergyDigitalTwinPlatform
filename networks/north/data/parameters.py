@@ -112,7 +112,7 @@ def get_transformer_loss(trafo_type, capacity_kva):
 # 系統尖峰與分散係數
 # ============================================================================
 # 平台基準情境 (論文用的 S1 / S1.1 / S1.2 / S2 與占比/面積/分散係數法已移至 論文素材/程式,獨立執行)。
-# method: "ems" = EMS 實測各饋線 (平台基準);"xgboost" = XGBoost 預測 (規劃模擬「時間點預測」臨時覆寫用)。
+# method: "ems" = EMS 實測各饋線 (平台基準)。
 SCENARIOS = {
     "S0": {"period": "EMS實測尖峰日 2023/06/08 14:00 (抄表抖動平滑)", "method": "ems",
            "timestamp": "2023-06-08 14:00", "pv_factor": 0.0},   # 全期實測尖峰 (平滑後 3,512 kW;原始逐時 4,220 為抖動高點);2023 實測不套 PV
@@ -120,7 +120,7 @@ SCENARIOS = {
 ACTIVE_SCENARIO = "S0"
 _sc = SCENARIOS[ACTIVE_SCENARIO]
 SYSTEM_PEAK_PERIOD = _sc["period"]
-SYSTEM_LOAD_METHOD = _sc["method"]                     # ems / xgboost
+SYSTEM_LOAD_METHOD = _sc["method"]                     # ems
 SYSTEM_LOAD_TIMESTAMP = _sc.get("timestamp")           # 負載取用時刻
 SYSTEM_PV_FACTOR = _sc.get("pv_factor", 0.0)           # PV 出力係數 (容量×此值)
 

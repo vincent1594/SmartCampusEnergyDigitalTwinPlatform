@@ -2,14 +2,12 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from webapi.deps import require_capability, use_network
 from webapi.powerflow import PowerFlowError
-from webapi.schemas import ForecastRequest, PlanSimulateRequest, PlanSimulateResult, PowerFlowResult, ScenarioComparison, ScenarioRequest
+from webapi.schemas import PlanSimulateRequest, PlanSimulateResult, PowerFlowResult, ScenarioComparison, ScenarioRequest
 from webapi.services import plan_service, scenario_service
 
 router = APIRouter(prefix="/api/{network_id}/scenario", tags=["scenario"],
                    dependencies=[Depends(use_network)])
 
-# 預測類端點需 forecast 功能 (依賴 EMS/XGB);南網未備 → 回 404 友善訊息
-_forecast_dep = [Depends(require_capability("forecast"))]
 
 
 @router.post("/run", response_model=ScenarioComparison)
@@ -33,17 +31,6 @@ def plan_simulate(req: PlanSimulateRequest) -> PlanSimulateResult:
 
 
 # 模擬時間點:XGBoost 預測該時刻負載 → 與現況前後比較
-@router.post("/forecast", response_model=ScenarioComparison, dependencies=_forecast_dep)
-def run_forecast(req: ForecastRequest) -> ScenarioComparison:
-    try:
-        return scenario_service.run_forecast(req.timestamp, req.pv_factor)
-    except PowerFlowError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except Exception as exc:  # noqa: BLE001 - 時間格式/預測失敗轉友善訊息
-        raise HTTPException(status_code=400, detail=f"預測失敗:{exc}") from exc
-
-
-# 日曲線可選日期 (24h 皆有實測的日子;南電錶標示經清洗修正的日子)
 @router.get("/forecast-day/dates", dependencies=[Depends(require_capability("daycurve"))])
 def forecast_day_dates() -> dict:
     return scenario_service.forecast_day_options()
