@@ -103,16 +103,14 @@ def forecast_day_options() -> dict:
 
 def _build_net_at(timestamp: str, pv_factor: float):
     """暫時覆寫 builder 常數,以 XGBoost 預測該時刻負載建一個 net,再還原(base 不受影響)。"""
-    saved = (_nb.SYSTEM_LOAD_METHOD, _nb.SYSTEM_LOAD_TIMESTAMP, _nb.SYSTEM_PV_FACTOR, _nb.SYSTEM_COINCIDENT_PEAK_KW)
+    saved = (_nb.SYSTEM_LOAD_METHOD, _nb.SYSTEM_LOAD_TIMESTAMP, _nb.SYSTEM_PV_FACTOR)
     try:
         _nb.SYSTEM_LOAD_METHOD = "xgboost"          # 直接預測各饋線實際負載
         _nb.SYSTEM_LOAD_TIMESTAMP = timestamp
         _nb.SYSTEM_PV_FACTOR = pv_factor
-        _nb.SYSTEM_COINCIDENT_PEAK_KW = None
         return _nb.build_network_s1_baseline()
     finally:
-        (_nb.SYSTEM_LOAD_METHOD, _nb.SYSTEM_LOAD_TIMESTAMP,
-         _nb.SYSTEM_PV_FACTOR, _nb.SYSTEM_COINCIDENT_PEAK_KW) = saved
+        _nb.SYSTEM_LOAD_METHOD, _nb.SYSTEM_LOAD_TIMESTAMP, _nb.SYSTEM_PV_FACTOR = saved
 
 
 def run_forecast(timestamp: str, pv_factor: float = 0.8) -> ScenarioComparison:

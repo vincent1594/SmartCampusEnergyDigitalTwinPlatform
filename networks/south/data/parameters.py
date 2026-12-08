@@ -2,7 +2,6 @@
 南電錶 — 系統參數與常數
 """
 
-import os as _os
 
 # ============================================================================
 # 系統基本參數
@@ -91,30 +90,19 @@ def get_transformer_loss(trafo_type, capacity_kva):
 
 
 # ============================================================================
-# 多情境定義
+# 平台基準情境
 # ============================================================================
-# method:
-#   "meter"       — 各變壓器負載 = EMS 電錶實測 (meter_map / meter_loads),取全期系統尖峰時刻 (平台基準)。
-#   "transformer" — 由 load_data.DEFAULT_BUILDING_LOADS (各站變壓器規格容量資料.xlsx 平均負載) 建模;
-#                   若 load_kw 不為 None,則整體縮放至該系統同時負載 (分散係數)。
-# load_kw: 系統同時負載目標 (None = 不縮放)
+# 各變壓器負載 = EMS 電錶實測 (meter_map / meter_loads),取全期系統尖峰時刻。
+# (原 Excel 平均負載 × 分散係數估算法 S1/S2 已移除:南電錶接上 EMS 實測後不再使用)
 SCENARIOS = {
     # S3 (預設):EMS 電錶實測。時刻 = 清洗 + 抖動平滑後、未經修正之日子中的全期系統尖峰 (見 meter_loads)。
-    "S3": {"period": "EMS 電錶實測系統尖峰", "load_kw": None, "method": "meter"},
-    "S1": {"period": "Excel 規格表平均負載 (各台直接代入)", "load_kw": None, "method": "transformer"},
-    # S2 (舊基準):以 PM_H101 MVCB 總盤 95 百分位 1,653 kW 縮放 Excel 分布。
-    #     ⚠ H101 為 EMS 計算之虛擬總表,且含讀值重複 MP1 的 H104;僅保留供對照。
-    "S2": {"period": "EMS MVCB總盤 95百分位 (2023/02~09,舊基準)", "load_kw": 1653.0, "method": "transformer"},
+    "S3": {"period": "EMS 電錶實測系統尖峰", "method": "meter"},
 }
 
-# 南網專用環境變數 (不與北網 BAYESGRID_SCENARIO 共用,避免一方設定使另一方靜默退回預設)
-ACTIVE_SCENARIO = _os.environ.get("BAYESGRID_SCENARIO_SOUTH", "S3").strip()
-if ACTIVE_SCENARIO not in SCENARIOS:
-    ACTIVE_SCENARIO = "S3"
+ACTIVE_SCENARIO = "S3"
 _sc = SCENARIOS[ACTIVE_SCENARIO]
-SYSTEM_COINCIDENT_PEAK_KW = _sc["load_kw"]
 SYSTEM_PEAK_PERIOD = _sc["period"]
-SYSTEM_LOAD_METHOD = _sc.get("method", "transformer")
+SYSTEM_LOAD_METHOD = _sc["method"]
 
 # ============================================================================
 # 電壓規範 (pu) — 潮流檢查與報告共用

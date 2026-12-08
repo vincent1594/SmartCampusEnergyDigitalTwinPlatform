@@ -311,16 +311,6 @@ def compute_xgb_loads(timestamp, pv_factor=0.8):
     return _distribute(predict_feeder_kw(timestamp), pv_output_by_load(pv_factor), _calib_weights())
 
 
-def compute_xgb_profile_loads(total_kw, timestamp, pv_factor=0.8):
-    """XGBoost 占比法: 用預測各饋線占比 × 指定總量 → 分到負載點 (保留情境總量)。"""
-    from networks.north.data.ems_loads import _distribute, _calib_weights
-    from networks.north.data.pv import pv_output_by_load
-    pred = predict_feeder_kw(timestamp)
-    tot = sum(pred.values())
-    feeder_kw = {c: (total_kw * pred[c] / tot if tot else 0.0) for c in pred}
-    return _distribute(feeder_kw, pv_output_by_load(pv_factor), _calib_weights())
-
-
 if __name__ == "__main__":
     try:
         sys.stdout.reconfigure(encoding="utf-8")

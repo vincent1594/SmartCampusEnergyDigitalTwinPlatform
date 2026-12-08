@@ -45,23 +45,6 @@ CABLE_PARAMS = {
 }
 
 # ============================================================================
-# 變壓器參數
-# ============================================================================
-
-TRANSFORMER_PARAMS = {
-    # 格式: capacity_kva -> {"Zk": impedance %, "Pk": Cu loss W, "i0": no-load current %}
-    200: {"zk": 4.5, "pk": 1400, "i0": 2.5},
-    250: {"zk": 4.5, "pk": 1600, "i0": 2.5},
-    300: {"zk": 4.5, "pk": 1900, "i0": 2.5},
-    400: {"zk": 4.5, "pk": 2300, "i0": 2.5},
-    500: {"zk": 4.5, "pk": 2800, "i0": 2.5},
-    600: {"zk": 4.5, "pk": 3200, "i0": 2.5},
-    750: {"zk": 6.0, "pk": 3900, "i0": 2.5},
-    1250: {"zk": 6.0, "pk": 5600, "i0": 2.5},
-    1500: {"zk": 6.0, "pk": 6400, "i0": 2.5},
-}
-
-# ============================================================================
 # 負載模型參數
 # ============================================================================
 
@@ -128,34 +111,18 @@ def get_transformer_loss(trafo_type, capacity_kva):
 # ============================================================================
 # 系統尖峰與分散係數
 # ============================================================================
-# 各變壓器「平均負載」為非同時值，直接加總會超過系統實測同時負載。
-# 建模時保留真實分布比例，整體縮放到此系統同時負載目標。
-#
-# 多情境定義: key = 情境代號, period = 期間/情境名, load_kw = 系統同時負載 (None=不縮放)
+# 平台基準情境 (論文用的 S1 / S1.1 / S1.2 / S2 與占比/面積/分散係數法已移至 論文素材/程式,獨立執行)。
+# method: "ems" = EMS 實測各饋線 (平台基準);"xgboost" = XGBoost 預測 (規劃模擬「時間點預測」臨時覆寫用)。
 SCENARIOS = {
-    # method: "transformer"(變壓器平均負載比例,預設)、"area"(樓地板面積×用途密度)、"ems"(EMS實測各饋線)
-    "S0":   {"period": "EMS實測尖峰日 2023/06/08 14:00 (抄表抖動平滑)", "load_kw": None, "method": "ems",
-             "timestamp": "2023-06-08 14:00", "pv_factor": 0.0},     # 全期實測尖峰(平滑後 3,512 kW;原始逐時 4,220 為抖動高點)
-    "S1":   {"period": "2023/03/01 半尖峰", "load_kw": 1860.0, "method": "xgboost_profile",
-             "timestamp": "2023-03-01 14:00", "pv_factor": 0.0},      # 2023 實測未受 PV 影響 (見 pv.py),不套 PV
-    "S1.1": {"period": "2026年6月8號 14:00", "load_kw": 3400.0, "method": "xgboost_profile",
-             "timestamp": "2026-06-08 14:00", "pv_factor": 0.75},     # 夏季午後,日照強
-    "S1.2": {"period": "2026年6月8號 09:00", "load_kw": 2470.0, "method": "xgboost_profile",
-             "timestamp": "2026-06-08 09:00", "pv_factor": 0.5},      # 夏季上午,日照中等
-    "S2":   {"period": "XGBoost預測 2026/06/08 14:00", "load_kw": None, "method": "xgboost",
-             "timestamp": "2026-06-08 14:00", "pv_factor": 0.8},      # ML 預測各饋線(5月訓練)
+    "S0": {"period": "EMS實測尖峰日 2023/06/08 14:00 (抄表抖動平滑)", "method": "ems",
+           "timestamp": "2023-06-08 14:00", "pv_factor": 0.0},   # 全期實測尖峰 (平滑後 3,512 kW;原始逐時 4,220 為抖動高點);2023 實測不套 PV
 }
-# 執行時以環境變數 BAYESGRID_SCENARIO 選擇 (預設 S0=歷史實測尖峰日,平台基準);論文報告程式 run_s1_baseline.py(已移至論文素材)可由命令列帶入
-import os as _os
-ACTIVE_SCENARIO = _os.environ.get("BAYESGRID_SCENARIO", "S0").strip()
-if ACTIVE_SCENARIO not in SCENARIOS:
-    ACTIVE_SCENARIO = "S0"
+ACTIVE_SCENARIO = "S0"
 _sc = SCENARIOS[ACTIVE_SCENARIO]
-SYSTEM_COINCIDENT_PEAK_KW = _sc["load_kw"]
 SYSTEM_PEAK_PERIOD = _sc["period"]
-SYSTEM_LOAD_METHOD = _sc.get("method", "transformer")  # transformer / area / ems
-SYSTEM_LOAD_TIMESTAMP = _sc.get("timestamp")           # ems 法用的實測時刻
-SYSTEM_PV_FACTOR = _sc.get("pv_factor", 0.8)           # PV 出力係數 (容量×此值)
+SYSTEM_LOAD_METHOD = _sc["method"]                     # ems / xgboost
+SYSTEM_LOAD_TIMESTAMP = _sc.get("timestamp")           # 負載取用時刻
+SYSTEM_PV_FACTOR = _sc.get("pv_factor", 0.0)           # PV 出力係數 (容量×此值)
 
 # ============================================================================
 # PandaPower相關設定

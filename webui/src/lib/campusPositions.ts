@@ -23,8 +23,6 @@ export function netOfLetter(letter: string): string {
 export const NET_COLOR: Record<string, string> = { north: "#2f54eb", south: "#08979c" };
 export const NET_NAME: Record<string, string> = { north: "北電錶", south: "南電錶" };
 
-// 尚在開發中的電網:UI 就近標「開發中」(模型尚未完成校正)。校正完成移除即可。
-export const DEV_NETS = new Set<string>();   // 南電錶已接 EMS 電錶實測 (2026-12),移除
 
 export type Pt = [number, number];
 
