@@ -108,34 +108,48 @@ def write_long(long: pd.DataFrame, path: Path) -> None:
 
 
 def read_long(path: Path, meters: list[dict]) -> pd.DataFrame:
-    """讀長格式檔 (全部欄位為文字) 並驗證:電錶代碼存在、時間×電錶不重複且完整、旗標合法。"""
+    """讀長格式檔 (全部欄位為文字) 並驗證:電錶代碼存在、旗標合法、每小時恰好每支電錶一筆。
+    回傳依 (time, meters.csv 順序) 排好的長表。
+
+    ※ 刻意不用 pivot / groupby / duplicated 等雜湊運算處理文字欄:Python 3.14 + numpy 1.26 下其結果錯誤
+      (Render 曾因此把不同時間併成同一列);改以 Python 排序 + 固定形狀 reshape,結果不依賴套件版本。"""
     name = getattr(path, "name", "量測檔")
     long = pd.read_csv(path, dtype=str, keep_default_na=False)
     if list(long.columns) != COLUMNS:
         raise MeasurementError(f"{name}: 欄位需為 {COLUMNS},實際 {list(long.columns)}")
     codes = [m["code"] for m in meters]
-    unknown = sorted(set(long["meter_id"]) - set(codes))
+    pos = {c: i for i, c in enumerate(codes)}
+    time, mid, qual = long["time"].tolist(), long["meter_id"].tolist(), long["quality"].tolist()
+    unknown = sorted({m for m in mid if m not in pos})
     if unknown:
         raise MeasurementError(f"{name}: 未登錄於 meters.csv 的電錶 {unknown}")
-    bad = sorted(set(long["quality"]) - set(FLAGS))
+    bad = sorted({q for q in qual if q not in FLAGS})
     if bad:
         raise MeasurementError(f"{name}: 不合法的品質旗標 {bad} (允許 {FLAGS})")
-    if long.duplicated(["time", "meter_id"]).any():
-        raise MeasurementError(f"{name}: 同一時間同一電錶重複")
-    counts = long.groupby("time")["meter_id"].size()
-    if (counts != len(codes)).any():
-        raise MeasurementError(f"{name}: {counts.ne(len(codes)).sum()} 個小時電錶筆數不足 {len(codes)}")
+    order = sorted(range(len(time)), key=lambda k: (time[k], pos[mid[k]]))   # 時間字串固定格式 → 字典序 = 時間序
+    long = long.iloc[order].reset_index(drop=True)
+    n = len(codes)
+    if len(long) % n:
+        raise MeasurementError(f"{name}: 筆數 {len(long)} 不是電錶數 {n} 的整數倍 (有小時缺表或重複)")
+    t = np.array(long["time"].tolist(), dtype=object).reshape(-1, n)
+    m = np.array(long["meter_id"].tolist(), dtype=object).reshape(-1, n)
+    if not (m == np.array(codes, dtype=object)).all() or not (t == t[:, :1]).all():
+        raise MeasurementError(f"{name}: 同一時間同一電錶重複,或某些小時電錶不齊")
     return long
 
 
+def _grid(long: pd.DataFrame, col: str, n: int) -> np.ndarray:
+    """read_long 排好的長表某欄 → (小時數 × 電錶數) 陣列。"""
+    return np.array(long[col].tolist(), dtype=object).reshape(-1, n)
+
+
 def to_wide(long: pd.DataFrame, time_col: str, meters: list[dict]) -> pd.DataFrame:
-    """長格式 → 寬表 (欄 = time_col + meters.csv 順序);數值型別比照 pandas 讀寬表 CSV 的推斷 (整數欄為 int)。"""
+    """長格式 (read_long 排序後) → 寬表 (欄 = time_col + meters.csv 順序);
+    數值型別比照 pandas 讀寬表 CSV 的推斷 (整數欄為 int)。"""
     codes = [m["code"] for m in meters]
-    w = long.pivot(index="time", columns="meter_id", values="kw")[codes]
-    w = w.replace("", np.nan).apply(pd.to_numeric)
-    w.index = pd.to_datetime(w.index)
-    w = w.sort_index().rename_axis(time_col).reset_index()
-    w.columns.name = None
+    kw = pd.DataFrame(_grid(long, "kw", len(codes)), columns=codes)
+    w = kw.apply(lambda c: pd.to_numeric(c.where(c != "", np.nan)))
+    w.insert(0, time_col, pd.to_datetime(long["time"].tolist()[::len(codes)], format=TIME_FORMAT))
     return w
 
 
@@ -144,26 +158,26 @@ def read_wide(path: Path, time_col: str, meters: list[dict]) -> pd.DataFrame:
 
 
 def quality_summary(long: pd.DataFrame, meters: list[dict]) -> dict:
-    """驗證中心用:期間、筆數、各旗標筆數,與各電錶非 ok 筆數 (只列有問題者)。"""
-    role = {m["code"]: m["role"] for m in meters}
-    note = {m["code"]: m.get("note", "") for m in meters}
-    tot = long["quality"].value_counts()
-    per = long[long["quality"] != "ok"].groupby(["meter_id", "quality"]).size()
-    hours = long["time"].nunique()
+    """驗證中心用 (long 需為 read_long 的結果):期間、筆數、各旗標筆數,與各電錶非 ok 筆數 (只列有問題者)。"""
+    codes = [m["code"] for m in meters]
+    q = _grid(long, "quality", len(codes))
+    hours = q.shape[0]
     issues = []
-    for code in [m["code"] for m in meters]:
-        if code in per.index.get_level_values(0):
-            f = {k: int(v) for k, v in per[code].items()}
-            issues.append({"meter_id": code, "role": role[code], "note": note[code], "flags": f,
+    for j, mt in enumerate(meters):
+        f = {k: int((q[:, j] == k).sum()) for k in FLAGS if k != "ok"}
+        f = {k: v for k, v in f.items() if v}
+        if f:
+            issues.append({"meter_id": mt["code"], "role": mt["role"], "note": mt.get("note", ""), "flags": f,
                            "ok_pct": round(100 * (1 - sum(f.values()) / hours), 1)})
-    times = pd.to_datetime(long["time"])
+    times = pd.to_datetime(long["time"].tolist()[::len(codes)], format=TIME_FORMAT)
     span = int((times.max() - times.min()) / pd.Timedelta(hours=1)) + 1
+    counts = {k: int((q == k).sum()) for k in FLAGS}
     return {
         "start": str(times.min()), "end": str(times.max()), "hours": hours, "gap_hours": span - hours,
-        "meters": len(meters), "readings": len(long),
-        "flags": {k: int(tot.get(k, 0)) for k in FLAGS},
-        "ok_pct": round(100 * float(tot.get("ok", 0)) / len(long), 2),
+        "meters": len(meters), "readings": int(q.size),
+        "flags": counts,
+        "ok_pct": round(100 * counts["ok"] / q.size, 2),
         # 整小時事件:斷線小時數、補傳次數 (以時間計,不重複算各電錶)
-        "events": {f: int(long.loc[long["quality"] == f, "time"].nunique()) for f in ("outage", "catchup")},
+        "events": {f: int((q == f).any(axis=1).sum()) for f in ("outage", "catchup")},
         "issues": issues,
     }
