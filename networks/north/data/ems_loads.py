@@ -4,7 +4,9 @@ EMS 實測負載分配 (S0)
 直接採用 EMS 各 VCB 饋線「實測逐時功率」,按各台變壓器容量分配到負載點。
 實測值本為系統同時值,無須分散係數。pf 沿用各棟運轉值 (load_data)。
 
-資料來源: dataset/11205-06(北).xlsx  (2023/05-06 逐時, HTML 格式)
+資料來源: dataset/ems_feeders_hourly.csv (EMS 匯出 11203-04 / 11205-06(北) 原始逐時值,未經任何處理;
+         由 tools/build_dataset.py 從原始 Excel 轉出,Excel 本身不進 git。若 CSV 不存在或設
+         BAYESGRID_FROM_EXCEL=1 則改讀 dataset/ 內原始 Excel)
 EMS 饋線欄 VCB1~VCB12 直接對應模型 FEEDERS 同名饋線。
 
 抄表抖動平滑 (2026-12):EMS 逐時值 = 相鄰兩次抄表讀數差,抄表時點不固定 → 相鄰小時用量互相錯置,
@@ -15,6 +17,8 @@ EMS 饋線欄 VCB1~VCB12 直接對應模型 FEEDERS 同名饋線。
 """
 
 import glob
+import json
+import os
 from functools import lru_cache
 import pandas as pd
 from pathlib import Path
@@ -25,12 +29,29 @@ _EMS_DIR = Path(__file__).resolve().parent.parent / "dataset"
 _cands = sorted(glob.glob(str(_EMS_DIR / "11205*")))
 EMS_FILE = Path(_cands[0]) if _cands else (_EMS_DIR / "11205-06(北).xlsx")
 DEFAULT_TIMESTAMP = "2023-06-08 14:00"   # 全期系統尖峰
+# 精簡資料檔 (git 追蹤):原始 Excel 的逐時讀值原封不動轉存;meta 記來源檔名與 11205-06 期間
+EMS_CSV = _EMS_DIR / "ems_feeders_hourly.csv"
+EMS_META = _EMS_DIR / "ems_feeders_hourly.meta.json"
+
+
+def _from_csv() -> bool:
+    return EMS_CSV.exists() and not os.environ.get("BAYESGRID_FROM_EXCEL")
+
+
+@lru_cache(maxsize=1)
+def ems_meta() -> dict:
+    return json.loads(EMS_META.read_text(encoding="utf-8"))
 _COLS = ["dt", "總", "VCB1", "VCB2", "VCB3", "VCB4", "VCB5", "VCB6",
          "VCB7", "VCB8", "VCB9", "VCB10", "VCB11", "VCB12"]
 
 
 @lru_cache(maxsize=1)
 def _read_ems_raw():
+    """11205-06 單檔期間原始逐時值。"""
+    if _from_csv():
+        allr = read_feeder_ems_all_raw()
+        lo, hi = (pd.Timestamp(x) for x in ems_meta()["main_period"])
+        return allr[(allr["dt"] >= lo) & (allr["dt"] <= hi)].reset_index(drop=True)
     f = str(EMS_FILE)
     try:
         t = pd.read_excel(f, sheet_name=0, header=None)   # 真 .xlsx
@@ -69,8 +90,11 @@ def read_feeder_ems_all_raw():
     """合併 EMS 內所有「各饋線」檔(3-4、5-6…),依 dt 排序去重。
 
     僅含總盤(無 VCB 分項)的檔(如 9-10月 11209-10)會自動略過,因模型需逐饋線。
-    找不到任何完整檔時退回單檔 _read_ems()。
+    找不到任何完整檔時退回單檔 _read_ems()。精簡資料檔 (ems_feeders_hourly.csv) 存在時直接讀它 (內容相同)。
     """
+    if _from_csv():
+        t = pd.read_csv(EMS_CSV, parse_dates=["dt"])
+        return t[_COLS]
     frames = []
     for f in sorted(glob.glob(str(_EMS_DIR / "11*(北)*"))):
         df = _read_one_ems(f)

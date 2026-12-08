@@ -17,6 +17,15 @@ webui/dist/
 webui/tsconfig.tsbuildinfo
 validation_report.json
 
+# 原始 Excel 不進 git (EMS 匯出、規格表等)。後端讀精簡資料檔 networks/*/dataset/*.csv;
+# 新資料轉檔:python tools/build_dataset.py
+*.xlsx
+*.xls
+*.xlsm
+
+# 測試快取
+.pytest_cache/
+
 # Windows
 Thumbs.db
 # Office 暫存鎖檔(開啟中產生)
