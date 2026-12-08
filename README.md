@@ -9,7 +9,7 @@
 ## 專案結構
 
 ```
-X H1 meter/
+SmartCampusEnergyDigitalTwinPlatform/
 ├── requirements.txt  runtime.txt
 ├── Dockerfile  docker-compose.yml  DEPLOY.md   # Docker 自架部署 (web+api+db)
 │
@@ -277,8 +277,14 @@ npm run dev          # http://localhost:5173 (dev 透過 vite proxy 轉 127.0.0.
 - **計算引擎**: PandaPower 3.x｜**數據處理**: Pandas, NumPy, NetworkX｜**預測**: XGBoost, scikit-learn
 - **平台後端**: FastAPI + Uvicorn｜**前端**: React + Vite + TypeScript, Ant Design, React Flow, ECharts
 - **測試 / CI**: pytest + FastAPI TestClient｜GitHub Actions
-- **語言**: Python 3.12 / TypeScript
+- **語言**: Python 3.11 / TypeScript
 
 ---
 
-**最後更新**: 2026-11-17 ｜ **版本**: v1.0.0 (南北電錶整合 + 數位孿生平台 + C/D、Z 微電網)
+## 授權
+
+本專案採用 [BSD 3-Clause License](LICENSE) 授權。
+
+---
+
+**最後更新**: 2026-12-08 ｜ **版本**: v1.0.0 (南北電錶整合 + 數位孿生平台 + C/D、Z 微電網)
