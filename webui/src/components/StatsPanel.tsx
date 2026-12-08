@@ -7,6 +7,7 @@ import dayjs from "dayjs";
 import ReactECharts from "echarts-for-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DashboardSummary, DayOption, PowerFlowResult } from "../api/types";
+import { assume } from "../lib/assumptions";
 import { buildingLetter } from "../lib/campusPositions";
 
 // 示意日負載曲線(形狀),於基準時點縮放對齊真實總負載
@@ -42,7 +43,7 @@ function CountUp({ value, decimals = 0, format }: { value: number; decimals?: nu
 const LAT = 22.9925, LON = 120.2255;
 
 // 台灣電力排碳係數(經濟部能源署 2023 年公告)kg CO₂e/kWh
-const CO2_EF = 0.494;
+const CO2_EF = assume("co2_kg_per_kwh");   // 電力排碳係數 (config/assumptions.toml)
 
 // PV 導向環境:即時氣溫、雲量、日照(GHI),並估算模組溫度
 // KPI 後綴統一「[英文代號]棟」(南北一致):最低電壓建物 LOAD_C → C棟、LOAD_H1_2 → H1棟

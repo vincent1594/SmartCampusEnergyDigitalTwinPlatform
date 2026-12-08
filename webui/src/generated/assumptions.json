@@ -1,0 +1,251 @@
+[
+  {
+    "key": "contract_capacity_kw",
+    "value": 3250.0,
+    "unit": "kW",
+    "label": "契約容量 (北電錶經常契約)",
+    "status": "confirmed",
+    "source": "營繕組確認",
+    "page": "能源管理",
+    "group": "契約與電價",
+    "note": "影響全部需量 / 超約罰款計算"
+  },
+  {
+    "key": "demand_warn_ratio",
+    "value": 0.9,
+    "unit": "比例",
+    "label": "需量接近契約提醒門檻",
+    "status": "setting",
+    "source": "平台設定",
+    "page": "能源管理",
+    "group": "契約與電價"
+  },
+  {
+    "key": "contract_high_months",
+    "value": 4,
+    "unit": "月",
+    "label": "契約最佳化:全年高需量月數",
+    "status": "assumption",
+    "source": "規劃假設",
+    "page": "能源管理 · 契約最佳化",
+    "group": "契約與電價",
+    "note": "尖峰錨點為實測,僅季節外推屬假設;前端可調"
+  },
+  {
+    "key": "contract_offseason_ratio",
+    "value": 0.7,
+    "unit": "比例",
+    "label": "契約最佳化:離峰季尖峰 / 夏季尖峰",
+    "status": "assumption",
+    "source": "規劃假設",
+    "page": "能源管理 · 契約最佳化",
+    "group": "契約與電價"
+  },
+  {
+    "key": "demand_charge_summer",
+    "value": 223.6,
+    "unit": "NT$/kW/月",
+    "label": "基本電費單價 (夏月)",
+    "status": "assumption",
+    "source": "台電高壓參考值",
+    "page": "能源管理",
+    "group": "契約與電價",
+    "note": "請依台電最新電價表 / 自家合約校正;亦為超約罰款計價基準"
+  },
+  {
+    "key": "demand_charge_nonsummer",
+    "value": 166.9,
+    "unit": "NT$/kW/月",
+    "label": "基本電費單價 (非夏月)",
+    "status": "assumption",
+    "source": "台電高壓參考值",
+    "page": "能源管理 · 時間電價",
+    "group": "契約與電價"
+  },
+  {
+    "key": "tariff_summer_peak",
+    "value": 5.01,
+    "unit": "NT$/kWh",
+    "label": "流動電費 夏月尖峰",
+    "status": "assumption",
+    "source": "預設範例值",
+    "page": "能源管理 · 時間電價",
+    "group": "契約與電價"
+  },
+  {
+    "key": "tariff_summer_mid",
+    "value": 3.12,
+    "unit": "NT$/kWh",
+    "label": "流動電費 夏月半尖峰",
+    "status": "assumption",
+    "source": "預設範例值",
+    "page": "能源管理 · 時間電價",
+    "group": "契約與電價"
+  },
+  {
+    "key": "tariff_summer_off",
+    "value": 1.85,
+    "unit": "NT$/kWh",
+    "label": "流動電費 夏月離峰",
+    "status": "assumption",
+    "source": "預設範例值",
+    "page": "能源管理 · 時間電價",
+    "group": "契約與電價"
+  },
+  {
+    "key": "tariff_nonsummer_mid",
+    "value": 2.95,
+    "unit": "NT$/kWh",
+    "label": "流動電費 非夏月半尖峰",
+    "status": "assumption",
+    "source": "預設範例值",
+    "page": "能源管理 · 時間電價",
+    "group": "契約與電價"
+  },
+  {
+    "key": "tariff_nonsummer_off",
+    "value": 1.78,
+    "unit": "NT$/kWh",
+    "label": "流動電費 非夏月離峰",
+    "status": "assumption",
+    "source": "預設範例值",
+    "page": "能源管理 · 時間電價",
+    "group": "契約與電價"
+  },
+  {
+    "key": "eui_benchmark",
+    "value": 120.0,
+    "unit": "kWh/m²·年",
+    "label": "EUI 參考基準",
+    "status": "assumption",
+    "source": "全國大專校院參考區間 (約 80–130)",
+    "page": "用電強度",
+    "group": "能源與碳排",
+    "note": "建議填學校歷史申報值;前端可編輯"
+  },
+  {
+    "key": "co2_kg_per_kwh",
+    "value": 0.494,
+    "unit": "kg CO₂e/kWh",
+    "label": "電力排碳係數",
+    "status": "confirmed",
+    "source": "經濟部能源署 112 年度電力排碳係數",
+    "page": "校園總覽",
+    "group": "能源與碳排",
+    "note": "碳排放 = 向台電購電 kW × 係數;每年公告更新"
+  },
+  {
+    "key": "replace_weight_age",
+    "value": 0.4,
+    "unit": "權重",
+    "label": "汰換風險權重:屆齡",
+    "status": "assumption",
+    "source": "工程判斷",
+    "page": "設備查詢 · 汰換優先序",
+    "group": "設備汰換",
+    "note": "四項權重合計 1;相對排序,非絕對壽命"
+  },
+  {
+    "key": "replace_weight_load",
+    "value": 0.25,
+    "unit": "權重",
+    "label": "汰換風險權重:負載率",
+    "status": "assumption",
+    "source": "工程判斷",
+    "page": "設備查詢 · 汰換優先序",
+    "group": "設備汰換"
+  },
+  {
+    "key": "replace_weight_temp",
+    "value": 0.2,
+    "unit": "權重",
+    "label": "汰換風險權重:溫度",
+    "status": "assumption",
+    "source": "工程判斷",
+    "page": "設備查詢 · 汰換優先序",
+    "group": "設備汰換"
+  },
+  {
+    "key": "replace_weight_eff",
+    "value": 0.15,
+    "unit": "權重",
+    "label": "汰換風險權重:效率",
+    "status": "assumption",
+    "source": "工程判斷",
+    "page": "設備查詢 · 汰換優先序",
+    "group": "設備汰換"
+  },
+  {
+    "key": "replace_unit_price",
+    "value": 600.0,
+    "unit": "NT$/kVA",
+    "label": "變壓器換新單價 (油式基準)",
+    "status": "assumption",
+    "source": "規劃假設",
+    "page": "設備查詢 · 汰換投資回收",
+    "group": "設備汰換",
+    "note": "前端可編輯"
+  },
+  {
+    "key": "replace_dry_type_factor",
+    "value": 1.4,
+    "unit": "倍",
+    "label": "乾式變壓器單價倍數",
+    "status": "assumption",
+    "source": "規劃假設",
+    "page": "設備查詢 · 汰換投資回收",
+    "group": "設備汰換"
+  },
+  {
+    "key": "replace_energy_price",
+    "value": 3.0,
+    "unit": "NT$/kWh",
+    "label": "損耗電價 (全年 24h 平均)",
+    "status": "assumption",
+    "source": "規劃假設",
+    "page": "設備查詢 · 汰換投資回收",
+    "group": "設備汰換",
+    "note": "前端可編輯"
+  },
+  {
+    "key": "sc_tpc_mva",
+    "value": 250.0,
+    "unit": "MVA",
+    "label": "台電 11.4 kV 進線短路容量",
+    "status": "assumption",
+    "source": "教科書假設值 (台電未公開)",
+    "page": "規劃模擬 · 短路分析",
+    "group": "短路分析",
+    "note": "需向台電 / 營繕組索取實際值;前端可調"
+  },
+  {
+    "key": "sc_rx",
+    "value": 0.1,
+    "unit": "R/X",
+    "label": "台電電源 R/X 比",
+    "status": "assumption",
+    "source": "教科書假設值",
+    "page": "規劃模擬 · 短路分析",
+    "group": "短路分析"
+  },
+  {
+    "key": "sc_hv_rating_ka",
+    "value": 25.0,
+    "unit": "kA",
+    "label": "高壓 VCB 遮斷容量",
+    "status": "assumption",
+    "source": "常見額定 (待銘牌確認)",
+    "page": "規劃模擬 · 短路分析",
+    "group": "短路分析"
+  },
+  {
+    "key": "sc_lv_rating_ka",
+    "value": 50.0,
+    "unit": "kA",
+    "label": "低壓主斷路器遮斷容量 Icu",
+    "status": "assumption",
+    "source": "常見額定 (待銘牌確認)",
+    "page": "規劃模擬 · 短路分析",
+    "group": "短路分析"
+  }
+]

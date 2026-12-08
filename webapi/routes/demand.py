@@ -11,6 +11,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from webapi.assumptions import value as assume
 from webapi.deps import require_capability
 from webapi.demand_config import CONTRACT_CAPACITY_KW, DEMAND_CHARGE_NT_PER_KW, WINDOW_NOTE
 from webapi.schemas import (
@@ -65,8 +66,8 @@ def get_demand_forecast(
 def get_optimize(
     contract_kw: float = Query(CONTRACT_CAPACITY_KW, gt=0),
     rate: float = Query(DEMAND_CHARGE_NT_PER_KW, ge=0),
-    high_months: int = Query(4, ge=0, le=12, description="全年高需量月數 (假設)"),
-    offseason_ratio: float = Query(0.70, ge=0.0, le=1.0, description="離峰季尖峰/夏季尖峰 (假設)"),
+    high_months: int = Query(assume("contract_high_months"), ge=0, le=12, description="全年高需量月數 (假設)"),
+    offseason_ratio: float = Query(assume("contract_offseason_ratio"), ge=0.0, le=1.0, description="離峰季尖峰/夏季尖峰 (假設)"),
 ) -> ContractOptimization:
     """契約容量最佳化:掃契約求基本電費+全年超約罰款最小者。"""
     try:

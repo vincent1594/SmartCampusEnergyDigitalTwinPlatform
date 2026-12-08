@@ -86,6 +86,13 @@ def list_networks():
 _campus_day_cache: dict = {}
 
 
+@app.get("/api/assumptions", tags=["networks"])
+def assumptions():
+    """平台參數與假設值 (config/assumptions.toml):值、單位、狀態 (已確認 / 假設 / 平台設定)、出處。"""
+    from webapi.assumptions import items
+    return items()
+
+
 @app.get("/api/campus/day-curve", tags=["networks"])
 def campus_day_curve():
     """全校 (各網合計) 日負載曲線可選日期:各網 24h 皆有實測的共同日子,附合計 (同時) 尖峰。

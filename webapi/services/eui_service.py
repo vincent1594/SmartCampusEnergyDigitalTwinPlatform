@@ -23,7 +23,8 @@ except Exception:  # pragma: no cover
     BUILDING_AREA, LOAD_BUILDING = {}, {}
 
 # 參考基準 (kWh/m²·年):全國大專校院約 80–130;此為顯示參考,請依能源署最新值校正。
-EUI_BENCHMARK = 120.0
+from webapi.assumptions import value as _v
+EUI_BENCHMARK = _v("eui_benchmark")   # config/assumptions.toml
 
 # 樓地板面積小於此值者,EUI 易受分母放大失真,標注「僅供參考」並排除於節能優先。
 EUI_MIN_RELIABLE_AREA = 2000.0

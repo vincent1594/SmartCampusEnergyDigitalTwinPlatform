@@ -2,6 +2,7 @@
 //   ① 需量預警:現況需量 vs 契約 + XGBoost 逐時尖峰 → 超約罰款 + 卸載建議
 //   ② 時間電價電費:台電高壓三段式月電費試算(各時段度數×費率 + 基本電費 + 超約)
 import { Alert, Button, Card, DatePicker, Divider, Empty, InputNumber, Progress, Segmented, Skeleton, Slider, Spin, Statistic, Tag, message } from "antd";
+import { assume } from "../lib/assumptions";
 import dayjs, { type Dayjs } from "dayjs";
 import { useEffect, useState } from "react";
 import ReactECharts from "echarts-for-react";
@@ -22,7 +23,7 @@ const DATA_DEFAULT = dayjs("2023-06-08");
 
 export default function DemandManagement() {
   const [view, setView] = useState<string>("demand");
-  const [contract, setContract] = useState<number>(3250);
+  const [contract, setContract] = useState<number>(assume("contract_capacity_kw"));
   // 各功能是否可用 (null=偵測中)。南電錶:需量/電費需預測模型 (未備,404),用電強度為電錶實測 (可用)。
   // 分開偵測,避免一項 404 讓整頁誤判不可用,或子視圖把「無此資料」誤當「載入中」而永久轉圈。
   const [demandOk, setDemandOk] = useState<boolean | null>(null);
@@ -71,7 +72,7 @@ export default function DemandManagement() {
 // 視圖 ① 需量預警
 // ============================================================================
 function DemandView({ contract, setContract }: { contract: number; setContract: (n: number) => void }) {
-  const [rate, setRate] = useState<number>(223.6);
+  const [rate, setRate] = useState<number>(assume("demand_charge_summer"));
   const [date, setDate] = useState<Dayjs>(DATA_DEFAULT);
   const [status, setStatus] = useState<DemandStatus>();
   const [fc, setFc] = useState<DemandForecast>();
@@ -248,9 +249,9 @@ function DemandView({ contract, setContract }: { contract: number; setContract: 
 const wan = (n: number) => `${(n / 1e4).toLocaleString(undefined, { maximumFractionDigits: 1 })} 萬`;
 
 function OptimizeView({ contract, setContract }: { contract: number; setContract: (n: number) => void }) {
-  const [rate, setRate] = useState<number>(223.6);
-  const [highMonths, setHighMonths] = useState<number>(4);
-  const [offseason, setOffseason] = useState<number>(0.7);
+  const [rate, setRate] = useState<number>(assume("demand_charge_summer"));
+  const [highMonths, setHighMonths] = useState<number>(assume("contract_high_months"));
+  const [offseason, setOffseason] = useState<number>(assume("contract_offseason_ratio"));
   const [data, setData] = useState<ContractOptimization>();
   const [loading, setLoading] = useState(true);
 

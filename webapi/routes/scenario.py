@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 
+from webapi.assumptions import value as assume
 from webapi.deps import require_capability, use_network
 from webapi.powerflow import PowerFlowError
 from webapi.schemas import PlanSimulateRequest, PlanSimulateResult, PowerFlowResult, ScenarioComparison, ScenarioRequest
@@ -57,7 +58,8 @@ def contingency() -> dict:
 
 
 @router.get("/short-circuit")
-def short_circuit(s_sc_mva: float = 250.0, rx: float = 0.1, hv_rating_ka: float = 25.0, lv_rating_ka: float = 50.0) -> dict:
+def short_circuit(s_sc_mva: float = assume("sc_tpc_mva"), rx: float = assume("sc_rx"),
+                  hv_rating_ka: float = assume("sc_hv_rating_ka"), lv_rating_ka: float = assume("sc_lv_rating_ka")) -> dict:
     """短路分析 (IEC 60909 三相最大短路電流);各參數預設為工程假設,可由前端調整。"""
     from webapi.services import shortcircuit_service
     if not (10 <= s_sc_mva <= 5000 and 0 < rx <= 1 and hv_rating_ka > 0 and lv_rating_ka > 0):

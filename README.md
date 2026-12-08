@@ -49,6 +49,7 @@ SmartCampusEnergyDigitalTwinPlatform/
 │
 ├── tools/build_dataset.py     # 原始 EMS Excel → 精簡資料檔 dataset/*.csv (Excel 不進 git)
 ├── tools/build_forecast_day.py  # 重建前端日曲線靜態檔 webui/public/forecast-day.json
+├── config/assumptions.toml  # ⚙️ 平台參數與假設值 (電價/契約/EUI 基準/汰換/短路/排碳係數),前後端共用唯一一份
 ├── tests/test_smoke.py        # 🧪 CI 測試:API 煙霧測試 + 潮流回歸 (不進部署映像)
 ├── .github/workflows/ci.yml   # GitHub Actions CI 設定
 └── docs/SLD/          # 記事本 ASCII 單線圖 (拓撲原始依據,含 C/D、Z 微電網;網站不讀)
@@ -207,6 +208,7 @@ Q_i = P_i × tan(arccos(pf_i))                         ← pf 為各台運轉功
 | 改負載/功因 | 改 `networks/<north\|south>/assets/loads.csv`(Excel 可開) |
 | 改電網拓撲 / 設備 / 電錶對應 | 改 `networks/<north\|south>/assets/*.csv`(欄位見各 `assets/README.md`,跑測試會做一致性檢查;共用載入器 `networks/asset_register.py`),並同步 `docs/SLD/` |
 | 改微電網設備 | 改 `networks/north/data/der.py`(網站、地圖徽章、供電路徑自動跟著變) |
+| 改參數 / 假設值(電價、契約、EUI 基準、汰換、短路、排碳係數) | 改 `config/assumptions.toml` → `python -m tools.build_assumptions`(重產前端 JSON)→ 跑測試;驗證中心「參數與假設值」自動更新 |
 | 跑測試 | `python -m pytest tests -q`(與 CI 相同) |
 | 刻意改模型後更新基準 | 改 `tests/test_smoke.py` 的 `BASELINE` 數值 |
 

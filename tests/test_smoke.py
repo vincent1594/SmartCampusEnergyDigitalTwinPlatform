@@ -340,3 +340,22 @@ def test_south_asset_register():
         (tm2 if which == "tm" else m2)[i][col] = val
         with pytest.raises(A.AssetError):
             A.validate_meters(t, m2, tm2)
+
+
+def test_assumptions_config(client):
+    """平台參數集中於 config/assumptions.toml:前端 JSON 已同步、程式引用的每個 key 都存在、API 可取。"""
+    import re
+    from pathlib import Path
+    from tools.build_assumptions import OUT, render
+    from webapi.assumptions import load
+    assert OUT.read_text(encoding="utf-8") == render(), "前端 JSON 過時:請執行 python -m tools.build_assumptions"
+    keys = set(load())
+    root = Path(__file__).resolve().parents[1]
+    used = set()
+    for p in [*root.glob("webapi/**/*.py"), *root.glob("webui/src/**/*.ts*")]:
+        used |= set(re.findall(r'\b(?:assume|_v)\("([a-z0-9_]+)"\)', p.read_text(encoding="utf-8")))
+    assert used and used <= keys, f"程式引用了不存在的參數:{sorted(used - keys)}"
+    w = sum(load()[k]["value"] for k in ("replace_weight_age", "replace_weight_load", "replace_weight_temp", "replace_weight_eff"))
+    assert abs(w - 1.0) < 1e-9
+    api = client.get("/api/assumptions").json()
+    assert {a["key"] for a in api} == keys

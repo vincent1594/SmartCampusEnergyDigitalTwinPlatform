@@ -1,4 +1,5 @@
 import { Button, Card, Descriptions, Drawer, Input, InputNumber, List, Progress, Segmented, Statistic, Tabs, Tag, message } from "antd";
+import { assume } from "../lib/assumptions";
 import Table from "../components/ResizableTable";
 import { useEffect, useMemo, useState } from "react";
 import { api, getNetwork, setNetwork } from "../api/client";
@@ -261,7 +262,7 @@ function Replacement() {
           <Tag color={RISK_COLOR["高"]} style={{ marginInline: 6 }}>高 {counts["高"] ?? 0}</Tag>
           <Tag color={RISK_COLOR["中"]}>中 {counts["中"] ?? 0}</Tag>
           <Tag color={RISK_COLOR["低"]}>低 {counts["低"] ?? 0}</Tag>
-          <span style={{ color: "#bbb", marginLeft: 6 }}>風險=屆齡0.40+負載0.25+溫度0.20+效率0.15,相對排序供規劃,需現場檢測佐證</span>
+          <span style={{ color: "#bbb", marginLeft: 6 }}>{`風險=屆齡${assume("replace_weight_age").toFixed(2)}+負載${assume("replace_weight_load").toFixed(2)}+溫度${assume("replace_weight_temp").toFixed(2)}+效率${assume("replace_weight_eff").toFixed(2)},相對排序供規劃,需現場檢測佐證`}</span>
         </span>
         <Button size="small" onClick={exportCsv} disabled={!rows.length}>匯出汰換建議表 (CSV)</Button>
       </div>
@@ -332,8 +333,8 @@ const ntd = (n: number) => `NT$ ${Math.round(n).toLocaleString()}`;
 const wan = (n: number) => `${(n / 1e4).toLocaleString(undefined, { maximumFractionDigits: 1 })} 萬`;
 
 function Economics() {
-  const [unitPrice, setUnitPrice] = useState<number>(600);
-  const [energyPrice, setEnergyPrice] = useState<number>(3.0);
+  const [unitPrice, setUnitPrice] = useState<number>(assume("replace_unit_price"));
+  const [energyPrice, setEnergyPrice] = useState<number>(assume("replace_energy_price"));
   const [data, setData] = useState<ReplacementEconomicsReport>();
   const [loading, setLoading] = useState(true);
 
