@@ -213,21 +213,3 @@ def compute_ems_loads(timestamp=DEFAULT_TIMESTAMP, pv_factor=0.8):
     """S0 實測法: 取某時刻各饋線實測值,按權重分到負載點 (VCB3 用實測校正,考慮 PV)。"""
     from .pv import pv_output_by_load
     return _distribute(get_feeder_kw(timestamp), pv_output_by_load(pv_factor), _calib_weights())
-
-
-def feeder_weekday_shares(hour_lo=8, hour_hi=18):
-    """平日(一~五)日間各饋線平均占比 {VCBx: share},Σ=1。"""
-    t = _read_ems()
-    t = t[(t["dt"].dt.dayofweek <= 4) & (t["dt"].dt.hour >= hour_lo) & (t["dt"].dt.hour <= hour_hi)]
-    fc = [f"VCB{i}" for i in range(1, 12)]   # VCB12=電容,排除
-    avg = {c: t[c].mean() for c in fc}
-    s = sum(avg.values())
-    return {c: (avg[c] / s if s else 0.0) for c in fc}
-
-
-def compute_ems_profile_loads(total_kw, hour_lo=8, hour_hi=18, pv_factor=0.8):
-    """以平日日間平均饋線占比 × 總量,再按容量分到負載點 (考慮 PV 建築)。"""
-    from .pv import pv_output_by_load
-    shares = feeder_weekday_shares(hour_lo, hour_hi)
-    feeder_kw = {c: total_kw * sh for c, sh in shares.items()}
-    return _distribute(feeder_kw, pv_output_by_load(pv_factor), _calib_weights())

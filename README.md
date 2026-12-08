@@ -23,7 +23,7 @@ SmartCampusEnergyDigitalTwinPlatform/
 │   │   │   ├── parameters.py          # 系統參數、損耗表、電壓規範、情境 SCENARIOS
 │   │   │   ├── ems_loads.py           # EMS 實測各饋線負載分配 (含 VCB3 各棟實測校正)
 │   │   │   ├── der.py                 # 微電網設備 (C/D、Z 棟太陽能/儲能/發電機;竣工圖 ESS-2.1)
-│   │   │   └── area_loads.py  pv.py  academic_calendar.py
+│   │   │   └── area_loads.py (樓地板面積/負載點→建物)  pv.py  academic_calendar.py
 │   │   ├── models/            # 🔨 建模層:network_builder.py + XGBoost 模型 (*.pkl)
 │   │   ├── analysis/          # 📈 分析層:power_flow (潮流) / xgb_forecast (饋線負載預測)
 │   │   └── dataset/           # ems_feeders_hourly.csv (+ .meta.json):EMS 各饋線逐時原始值 (2023/03–06)
@@ -82,7 +82,7 @@ python -m networks.north.analysis.xgb_forecast
 
 - 尖峰只從「未經清洗修正」的日子挑選;數值皆為抄表抖動平滑後(見〈資料來源與清洗〉)。
 - 全校基準日 = 兩網皆有完整 24h 實測的共同日子(122 天)中合計尖峰最高者,與從哪個電網進入無關(`GET /api/campus/day-curve`)。
-- 定義於 `networks/<north|south>/data/parameters.py` 的 `SCENARIOS`。其他情境 (北網 S1、S1.1、S1.2、S2;南網 S1、S2) **網站不使用**。
+- 定義於 `networks/<north|south>/data/parameters.py` 的 `SCENARIOS`(平台只保留這兩個)。論文用的北網 S1~S2 情境與占比/面積/分散係數負載法已移至獨立的 `論文素材/程式/`,不在平台 repo。
 網站上的「時間點預測」「情境模擬」是依畫面輸入即時計算,不讀這張表。
 
 ---
@@ -93,12 +93,9 @@ python -m networks.north.analysis.xgb_forecast
 
 | method | 來源 | 說明 |
 |--------|------|------|
-| `ems` | EMS 實測各饋線 | 取某時刻實測 kW,按變壓器容量分配到負載點;**VCB3 用各棟實測校正** |
-| `ems_profile` | EMS 平日日間平均占比 | 各饋線平均占比 × 指定總量 |
-| `xgboost` | XGBoost 預測 (絕對) | 模型預測各饋線 kW,再按容量/VCB3 校正分配 |
-| `xgboost_profile` | XGBoost 預測 (占比) | 用預測占比 × `load_kw` 目標,保留情境總量 |
-| `area` | 面積 × 用途密度 | 樓地板面積估算 |
-| `transformer` (預設) | 各台平均負載 × 分散係數 | `k = 目標總量 / Σ各台平均負載` |
+| `ems`(北基準) | EMS 實測各饋線 | 取某時刻實測 kW,按變壓器容量分配到負載點;**VCB3 用各棟實測校正** |
+| `xgboost`(北,規劃模擬時間點預測) | XGBoost 預測 | 模型預測各饋線 kW,再按容量/VCB3 校正分配 |
+| `meter`(南基準) | EMS 電錶實測 | 各變壓器 = 對應電錶 (直接 / 比例拆 / 殘差分攤 / 實測+暫代) |
 
 ```
 各棟淨台電 P_i = 饋線用電 × 權重_i − 該棟 PV 出力     ← 2023 EMS 讀值未受 PV 影響 (= 實際用電)
@@ -216,7 +213,7 @@ net, results = run_s1_baseline_powerflow(net=net)   # results["system_stats"] �
 ```
 
 > 南網同理,改 import `networks.south...`;或經 `networks.registry.get_provider("south")` 取得統一介面。
-> 注意:情境由環境變數決定 —— 北網 `BAYESGRID_SCENARIO`(預設 S0 = EMS 實測尖峰日)、南網 `BAYESGRID_SCENARIO_SOUTH`(預設 S3 = EMS 電錶實測系統尖峰;單線圖⇄電錶對應見 `networks/south/data/meter_map.py`)。
+> 基準情境固定:北網 S0(EMS 實測尖峰日)、南網 S3(EMS 電錶實測系統尖峰;單線圖⇄電錶對應見 `networks/south/data/meter_map.py`)。
 
 ---
 

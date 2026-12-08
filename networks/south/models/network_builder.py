@@ -14,7 +14,7 @@ pass  # [phase0] sys.path.insert removed
 from networks.south.data.network_structure import FEEDERS, MAIN_NETWORK, TRANSFORMER_IMPEDANCE
 from networks.south.data.load_data import DEFAULT_BUILDING_LOADS
 from networks.south.data.parameters import (SYSTEM_PARAMS, CABLE_PARAMS, PANDAPOWER_CONFIG,
-                             LOAD_PARAMS, SYSTEM_COINCIDENT_PEAK_KW, SYSTEM_LOAD_METHOD, get_transformer_loss)
+                             LOAD_PARAMS, get_transformer_loss)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -29,23 +29,12 @@ def build_network_s1_baseline():
     logger.info("開始構建 南電錶 11.4kV PandaPower 網路")
     logger.info("=" * 70)
 
-    # 負載基礎:
-    #   meter       — EMS 電錶實測 (全期系統尖峰時刻);pf 沿用 load_data 實測補償後 pf
-    #   transformer — Excel 各台平均負載;若情境指定系統同時負載則整體縮放 (分散係數)
-    measured = None
-    if SYSTEM_LOAD_METHOD == "meter":
-        from networks.south.data.meter_loads import loads_at, peak_timestamp
-        ts = peak_timestamp()
-        measured = loads_at(ts)
-        logger.info(f"負載基礎: EMS 電錶實測 @ {ts:%Y-%m-%d %H:%M},合計 {sum(measured.values()):.1f} kW")
-    raw_total_kw = sum(ld["p_kw"] for ld in DEFAULT_BUILDING_LOADS.values())
-    load_scale = 1.0
-    if measured is None and SYSTEM_COINCIDENT_PEAK_KW and raw_total_kw > 0:
-        load_scale = SYSTEM_COINCIDENT_PEAK_KW / raw_total_kw
-        logger.info(f"負載基礎: 各台加總 {raw_total_kw:.1f} kW → 系統同時負載 "
-                    f"{SYSTEM_COINCIDENT_PEAK_KW:.0f} kW (分散係數 {load_scale:.3f})")
-    elif measured is None:
-        logger.info(f"負載基礎: 各台負載直接加總 {raw_total_kw:.1f} kW (未套用分散係數)")
+    # 負載基礎:EMS 電錶實測 (全期系統尖峰時刻);pf 沿用 load_data 實測補償後 pf
+    from networks.south.data.meter_loads import loads_at, peak_timestamp
+    ts = peak_timestamp()
+    measured = loads_at(ts)
+    logger.info(f"負載基礎: EMS 電錶實測 @ {ts:%Y-%m-%d %H:%M},合計 {sum(measured.values()):.1f} kW")
+    load_scale = 1.0   # 實測值不縮放
 
     # 1. 空網路
     net = pp.create_empty_network(name="Campus 11.4kV Distribution (South) - S1 Baseline")

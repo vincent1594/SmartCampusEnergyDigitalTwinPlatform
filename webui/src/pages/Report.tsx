@@ -7,7 +7,6 @@ import { api, getNetwork, setNetwork } from "../api/client";
 import UsageGuide from "../components/UsageGuide";
 import { downloadCSV, type CsvCol, stamp } from "../lib/csv";
 import { lvLabel, lvRangeLabel } from "../lib/voltage";
-import { DEV_NETS } from "../lib/campusPositions";
 
 interface ReportDef {
   key: string;
@@ -285,9 +284,9 @@ export default function Report() {
         {(networks.length ? networks : [{ id: "north", name: "北電錶" }, { id: "south", name: "南電錶" }]).map((n) => (
           <Tag key={n.id} color={n.id === net ? "geekblue" : "default"}
             style={{ cursor: "pointer", opacity: n.id === net ? 1 : 0.7, fontWeight: 700, marginInlineEnd: 0 }}
-            title={DEV_NETS.has(n.id) ? `${n.name}系統開發中,數據為初步建模、尚未校正` : `切換到${n.name}系統,報表將匯出此電網資料`}
+            title={`切換到${n.name}系統,報表將匯出此電網資料`}
             onClick={() => switchNet(n.id)}>
-            {n.name}系統{DEV_NETS.has(n.id) && <span style={{ marginLeft: 4, fontSize: 11, fontWeight: 700, opacity: 0.85 }}>· 開發中</span>}
+            {n.name}系統
           </Tag>
         ))}
         <span style={{ color: "#999", fontSize: 12, marginLeft: "auto", whiteSpace: "nowrap" }}>先預覽再匯出 · CSV(UTF-8,Excel 可直接開啟)· 取目前現況快照</span>

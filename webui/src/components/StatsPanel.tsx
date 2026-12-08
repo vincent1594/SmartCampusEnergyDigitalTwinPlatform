@@ -92,7 +92,7 @@ function useEnv(): EnvData {
   return env;
 }
 
-export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curveDate, peakHour, selectedHour, onScrubHour, dayDev = false,
+export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curveDate, peakHour, selectedHour, onScrubHour,
   dayOptions, defaultDate, onPickDate, dayLoading = false, dual, kpiScope, trafoBldg, simKw }: {
   dash: DashboardSummary; pf: PowerFlowResult; dark?: boolean;
   daySnapshots?: PowerFlowResult[];            // 歷史尖峰日 24h 實測快照(供拖曳基準點)
@@ -100,7 +100,6 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
   peakHour?: number | null;                    // 該日尖峰小時(marker 預設位置)
   selectedHour?: number | null;
   onScrubHour?: (hour: number) => void;
-  dayDev?: boolean;                            // 此電網日負載曲線(尖峰預測)尚在開發中 → 標「開發中」而非永久「載入中」
   dayOptions?: DayOption[];                    // 可選日期 (24h 皆有實測);未提供 → 不顯示日期選擇
   defaultDate?: string;                        // 平台基準日 (全期尖峰日)
   onPickDate?: (date: string) => void;
@@ -296,8 +295,7 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
       <div style={{ ...panel, flex: 1, minHeight: 90, display: "flex", flexDirection: "column" }}>
         <div style={{ marginBottom: 4, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", columnGap: 6 }}>
           <div style={{ color: C.muted, fontSize: 12, display: "flex", alignItems: "center", gap: 2, whiteSpace: "nowrap" }}>日負載曲線
-            {dayDev && !real && <Tag color="orange" style={{ marginInlineStart: 4, fontSize: 10, fontWeight: 700 }}>開發中</Tag>}
-            {dayDate && !(dayDev && !real) && (dayOptions && onPickDate
+            {dayDate && (dayOptions && onPickDate
               ? <DatePicker size="small" variant="borderless" allowClear={false} inputReadOnly
                   value={dayjs(dayDate)} format="YYYY-MM-DD" showNow={false}
                   style={{ width: 112, padding: "0 4px" }}
@@ -334,18 +332,14 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
               </div>
             : real
             ? <div style={{ color: C.accent, fontSize: 10, whiteSpace: "nowrap", marginInlineStart: "auto" }}>{pinLabel} · {Math.round(markVal)} kW{simKw?.primary != null ? ` · ◆模擬 ${Math.round(simKw.primary).toLocaleString()} kW` : " · 拖曳切換"}</div>
-            : dayDev
-              ? null
-              : onScrubHour
-                ? <div style={{ color: C.muted, fontSize: 10, opacity: 0.9 }}>時段資料載入中…(約 10 秒,載好可拖曳)</div>
-                : dash.load_basis && <div style={{ color: C.muted, fontSize: 10, opacity: 0.9 }}>基準:{dash.load_basis}</div>}
+            : onScrubHour
+              ? <div style={{ color: C.muted, fontSize: 10, opacity: 0.9 }}>時段資料載入中…(約 10 秒,載好可拖曳)</div>
+              : dash.load_basis && <div style={{ color: C.muted, fontSize: 10, opacity: 0.9 }}>基準:{dash.load_basis}</div>}
         </div>
         <div ref={chartBoxRef} data-focus-keep onMouseDown={onChartMouseDown} style={{ flex: 1, minHeight: 0, cursor: real ? "ew-resize" : "default" }}>
           {real
             ? <ReactECharts theme="bg" style={{ height: "100%", width: "100%" }} option={chartOption} />
-            : dayDev
-              ? <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: C.muted, fontSize: 11, textAlign: "center", lineHeight: 1.6 }}>此電網日負載曲線<br /><b>開發中</b></div>
-              : <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: C.muted, fontSize: 11 }}>載入中…</div>}
+            : <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: C.muted, fontSize: 11 }}>載入中…</div>}
         </div>
       </div>
 

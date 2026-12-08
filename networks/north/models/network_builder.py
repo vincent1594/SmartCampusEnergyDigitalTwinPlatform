@@ -5,7 +5,7 @@ PandaPower Network Builder for Campus Distribution System
 
 import pandapower as pp
 import numpy as np
-from typing import Dict, Tuple
+from typing import Dict
 import logging
 
 # 直接導入數據
@@ -13,18 +13,18 @@ import sys
 from pathlib import Path
 pass  # [phase0] sys.path.insert removed
 
-from networks.north.data.network_structure import FEEDERS, MAIN_NETWORK, CABLE_PARAMETERS, TRANSFORMER_IMPEDANCE
+from networks.north.data.network_structure import FEEDERS, MAIN_NETWORK, TRANSFORMER_IMPEDANCE
 from networks.north.data.load_data import DEFAULT_BUILDING_LOADS
-from networks.north.data.parameters import (SYSTEM_PARAMS, CABLE_PARAMS, TRANSFORMER_PARAMS, PANDAPOWER_CONFIG,
-                             LOAD_PARAMS, SYSTEM_COINCIDENT_PEAK_KW, SYSTEM_LOAD_METHOD,
+from networks.north.data.parameters import (SYSTEM_PARAMS, CABLE_PARAMS, PANDAPOWER_CONFIG,
+                             LOAD_PARAMS, SYSTEM_LOAD_METHOD,
                              SYSTEM_LOAD_TIMESTAMP, SYSTEM_PV_FACTOR, get_transformer_loss)
-from networks.north.data.area_loads import compute_area_loads, LOAD_BUILDING
-from networks.north.data.ems_loads import compute_ems_loads, compute_ems_profile_loads
+from networks.north.data.area_loads import LOAD_BUILDING
+from networks.north.data.ems_loads import compute_ems_loads
 from networks.north.data.der import MICROGRID_SITES, MICROGRID_BUILDINGS, pv_device_kw
 from networks.north.data.pv import pv_output_by_load
 
 # 會從負載「淨扣」太陽能的負載法 (各棟淨台電 = 用電 − PV)。微電網棟在這些法下要把 PV 加回、改由 sgen 供給。
-PV_NETTED_METHODS = {"ems", "ems_profile", "xgboost", "xgboost_profile"}
+PV_NETTED_METHODS = {"ems", "xgboost"}
 MICROGRID_BY_LV_BUS = {s["lv_bus"]: s for s in MICROGRID_SITES}
 
 # 配置日誌
@@ -47,36 +47,20 @@ def build_network_s1_baseline():
     logger.info("開始構建 S1 Baseline PandaPower 網路")
     logger.info("=" * 70)
 
-    # 負載分配: ems=EMS實測各饋線、area=樓地板面積×用途密度、否則=各台平均負載×分散係數
+    # 負載分配: ems = EMS 實測各饋線 (平台基準);xgboost = XGBoost 預測各饋線 (規劃模擬時間點預測)
     preset_loads = None
-    load_scale = 1.0
+    load_scale = 1.0   # 負載點不在 preset 時沿用 load_data 原值
     if SYSTEM_LOAD_METHOD == "xgboost":
         from networks.north.analysis.xgb_forecast import compute_xgb_loads
         preset_loads = compute_xgb_loads(SYSTEM_LOAD_TIMESTAMP, SYSTEM_PV_FACTOR)
         logger.info(f"負載基礎: XGBoost 預測各饋線 @ {SYSTEM_LOAD_TIMESTAMP} (PV×{SYSTEM_PV_FACTOR}),"
                     f"總量 {sum(preset_loads.values()):.0f} kW")
-    elif SYSTEM_LOAD_METHOD == "xgboost_profile":
-        from networks.north.analysis.xgb_forecast import compute_xgb_profile_loads
-        preset_loads = compute_xgb_profile_loads(SYSTEM_COINCIDENT_PEAK_KW, SYSTEM_LOAD_TIMESTAMP, SYSTEM_PV_FACTOR)
-        logger.info(f"負載基礎: XGBoost 預測占比 @ {SYSTEM_LOAD_TIMESTAMP} × {SYSTEM_COINCIDENT_PEAK_KW:.0f} kW (PV×{SYSTEM_PV_FACTOR})")
     elif SYSTEM_LOAD_METHOD == "ems":
         preset_loads = compute_ems_loads(SYSTEM_LOAD_TIMESTAMP, SYSTEM_PV_FACTOR)
         logger.info(f"負載基礎: EMS 實測各饋線 @ {SYSTEM_LOAD_TIMESTAMP} (PV×{SYSTEM_PV_FACTOR}),"
                     f"總量 {sum(preset_loads.values()):.0f} kW")
-    elif SYSTEM_LOAD_METHOD == "ems_profile":
-        preset_loads = compute_ems_profile_loads(SYSTEM_COINCIDENT_PEAK_KW, pv_factor=SYSTEM_PV_FACTOR)
-        logger.info(f"負載基礎: EMS 平日半尖峰占比 × {SYSTEM_COINCIDENT_PEAK_KW:.0f} kW (PV×{SYSTEM_PV_FACTOR})")
-    elif SYSTEM_LOAD_METHOD == "area":
-        preset_loads = compute_area_loads(SYSTEM_COINCIDENT_PEAK_KW)
-        logger.info(f"負載基礎: 面積×用途密度法,總負載 {SYSTEM_COINCIDENT_PEAK_KW:.0f} kW")
     else:
-        raw_total_kw = sum(ld["p_kw"] for ld in DEFAULT_BUILDING_LOADS.values())
-        if SYSTEM_COINCIDENT_PEAK_KW and raw_total_kw > 0:
-            load_scale = SYSTEM_COINCIDENT_PEAK_KW / raw_total_kw
-            logger.info(f"負載基礎: 各台實載加總 {raw_total_kw:.1f} kW → 系統同時負載 "
-                        f"{SYSTEM_COINCIDENT_PEAK_KW:.0f} kW (分散係數 {load_scale:.3f})")
-        else:
-            logger.info(f"負載基礎: 各台實載加總 {raw_total_kw:.1f} kW (未套用分散係數)")
+        raise ValueError(f"未知的負載算法: {SYSTEM_LOAD_METHOD} (平台只支援 ems / xgboost)")
     
     # 微電網棟 (D/Z):preset_loads 已把其 PV 淨扣 → 加回 (負載 = 實際用電),由 sgen 供給,母線淨功率不變。
     pv_netted = preset_loads is not None and SYSTEM_LOAD_METHOD in PV_NETTED_METHODS

@@ -10,7 +10,7 @@ import FocusPanel from "../components/FocusPanel";
 import SingleLineSvg from "../components/SingleLineSvg";
 import StatsPanel from "../components/StatsPanel";
 import { useFocus, type FocusKind } from "../focus/FocusContext";
-import { BUILDING_POS, DEV_NETS, SOURCE_KEY, SOURCE_LETTER_BY_NET, buildingLetter, netOfLetter, type Pt } from "../lib/campusPositions";
+import { BUILDING_POS, SOURCE_KEY, SOURCE_LETTER_BY_NET, buildingLetter, netOfLetter, type Pt } from "../lib/campusPositions";
 import { useActiveScenario } from "../scenario/ActiveScenarioContext";
 import { useTheme } from "../theme/ThemeContext";
 
@@ -506,11 +506,9 @@ export default function MapExplorer() {
     : campusKpi ? "全校 北+南"
     : `僅${NET_COLOR[currentNet]?.label ?? ""}電錶(${otherLoading ? "他網載入中" : "他網此日無資料"})`;
 
-  // V1 範圍聲明隨當前電網切換:已建模網(北)=規劃估算;開發中網(南)=初步建模、尚未校正
+  // V1 範圍聲明隨當前電網切換
   const curNetName = networks.find((n) => n.id === currentNet)?.name ?? (currentNet === "south" ? "南電錶" : "北電錶");
-  const coverageText = DEV_NETS.has(currentNet)
-    ? `${curNetName}區建置中,數據為初步建模、尚未校正`
-    : `部分數值為規劃估算、模型涵蓋${curNetName}區`;
+  const coverageText = `部分數值為規劃估算、模型涵蓋${curNetName}區`;
 
   return (
     <div style={{ height: "100%", display: "flex", flexDirection: "column", gap: 8 }}
@@ -540,7 +538,7 @@ export default function MapExplorer() {
       <div className="cmd-stagger" style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "300px 1fr 360px", gap: 10 }}>
       {/* 左:狀態 + KPI 面板 */}
       <div style={{ height: "100%", overflow: "hidden" }}>
-        <StatsPanel dash={campusKpi?.dash ?? effDash} pf={campusKpi?.pf ?? effPf} dark={dark} kpiScope={kpiScope} trafoBldg={trafoBldg} daySnapshots={daySnapshots} curveDate={dayDate} peakHour={campusMode ? campusPeakHour ?? dayPeakHour : dayPeakHour} selectedHour={selectedHour} onScrubHour={scrubHour} dayDev={DEV_NETS.has(currentNet)}
+        <StatsPanel dash={campusKpi?.dash ?? effDash} pf={campusKpi?.pf ?? effPf} dark={dark} kpiScope={kpiScope} trafoBldg={trafoBldg} daySnapshots={daySnapshots} curveDate={dayDate} peakHour={campusMode ? campusPeakHour ?? dayPeakHour : dayPeakHour} selectedHour={selectedHour} onScrubHour={scrubHour}
           dayOptions={campusDays} defaultDate={campusMode ? campusOpts?.default : dayOpts?.default} onPickDate={pickDate} dayLoading={dayLoading}
           dual={campusMode && otherNet ? {
             primary: { label: NET_COLOR[currentNet]?.label ?? currentNet, color: NET_COLOR[currentNet]?.[dark ? "dark" : "light"] ?? "#1677ff" },
@@ -562,7 +560,7 @@ export default function MapExplorer() {
               return (
               <Tag key={n.id} color={lit ? "geekblue" : "default"}
                 style={{ cursor: "pointer", opacity: lit ? 1 : 0.7, fontWeight: 700 }}
-                title={DEV_NETS.has(n.id) ? `${n.name}系統開發中,數據為初步建模、尚未校正` : (n.id === currentNet ? "點選聚焦受電站、高亮整個系統" : `切換到${n.name}系統(也可直接點該系統建物)`)}
+                title={n.id === currentNet ? "點選聚焦受電站、高亮整個系統" : `切換到${n.name}系統(也可直接點該系統建物)`}
                 onClick={() => {
                   if (n.id !== currentNet) { setNetwork(n.id); setCurrentNet(n.id); setEditing(false); }   // 切換:更新 state 觸發重抓重繪,不刷頁
                   // 一鍵聚焦該系統受電站(免點兩次),且與該受電站建物綁定:
@@ -572,7 +570,7 @@ export default function MapExplorer() {
                   if (rep) setFocus({ kind: "building", id: rep, label: `${sl}棟` });
                   else setFocus({ kind: "source", id: SOURCE_KEY, label: `受電站(${sl}棟)` });
                 }}>
-                {n.name}系統{DEV_NETS.has(n.id) && <span style={{ marginLeft: 4, fontSize: 11, fontWeight: 700, opacity: 0.85 }}>· 開發中</span>}
+                {n.name}系統
               </Tag>
               );
             })}

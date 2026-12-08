@@ -376,12 +376,6 @@ FEEDERS = {
     }
 }
 
-# 電纜參數（標準60mm²和38mm²）
-CABLE_PARAMETERS = {
-    60: {"resistance": 0.32, "reactance": 0.07},  # Ω/km
-    38: {"resistance": 0.5, "reactance": 0.07},   # Ω/km
-}
-
 # 變壓器標準參數
 TRANSFORMER_IMPEDANCE = {
     200: 0.045,   # Z% for 200kVA
