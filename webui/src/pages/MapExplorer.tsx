@@ -52,6 +52,12 @@ function lerpSnap(a: PowerFlowResult, b: PowerFlowResult, t: number): PowerFlowR
 
 // 地圖範圍編輯工具(編輯範圍/匯出座標):座標已排定,平時隱藏;需重新調整時改回 true。
 const SHOW_EDIT_TOOLS = false;
+// 全校雙曲線配色 (依電網固定,不隨目前電網改變;已過 dataviz 色弱/對比驗證:淺色 vs #fff、深色 vs #0d1b2a)
+const NET_COLOR: Record<string, { light: string; dark: string; label: string }> = {
+  north: { light: "#1677ff", dark: "#13a8c2", label: "北" },
+  south: { light: "#d46b08", dark: "#db7f22", label: "南" },
+};
+
 // 第一次使用提示的「已看過」記號。改版號(v2→v3…)= 讓所有訪客(含已關閉者)重新看到一次提示
 const GUIDE_KEY = "bg_guide_seen_v2";
 
@@ -105,6 +111,50 @@ export default function MapExplorer() {
   const dayCache = useRef<Record<string, { snapshots: PowerFlowResult[]; date: string; peakHour: number }>>({});   // 各網「尖峰日」(基準)
   const optsCache = useRef<Record<string, DayOptions>>({});
   const pickSeq = useRef(0);   // 連續切換日期時只採用最後一次結果
+
+  // ── 全校雙曲線:未選取焦點 (右欄「校園供電總覽」) 時,另一電網同一天的 24h 曲線疊上,共用同一個基準點 ──
+  const netIds = networks.length ? networks.map((n) => n.id) : ["north", "south"];
+  const otherNet = netIds.find((id) => id !== currentNet);
+  const campusMode = !focus && !!otherNet;
+  const [otherOpts, setOtherOpts] = useState<DayOptions>();
+  const [otherSnaps, setOtherSnaps] = useState<PowerFlowResult[]>();
+  const [otherLoading, setOtherLoading] = useState(false);
+  const otherDayCache = useRef<Record<string, PowerFlowResult[]>>({});   // `${net}|${date}` → 24h 快照
+  useEffect(() => {
+    if (!otherNet) return;
+    const c = optsCache.current[otherNet];
+    setOtherOpts(c);
+    if (!c) api.forecastDayDatesOf(otherNet).then((o) => { optsCache.current[otherNet] = o; setOtherOpts(o); }).catch(() => undefined);
+  }, [otherNet]);
+  const otherHasDay = !!(dayDate && otherOpts?.days.some((d) => d.date === dayDate));
+  useEffect(() => {
+    if (!campusMode || !otherNet || !dayDate || !otherHasDay) { setOtherSnaps(undefined); setOtherLoading(false); return; }
+    const k = `${otherNet}|${dayDate}`;
+    const c = otherDayCache.current[k];
+    if (c) { setOtherSnaps(c); setOtherLoading(false); return; }
+    let alive = true;
+    setOtherSnaps(undefined); setOtherLoading(true);
+    api.forecastDayOf(otherNet, dayDate)
+      .then((r) => { otherDayCache.current[k] = r.snapshots; if (alive) setOtherSnaps(r.snapshots); })
+      .catch(() => undefined)
+      .finally(() => { if (alive) setOtherLoading(false); });
+    return () => { alive = false; };
+  }, [campusMode, otherNet, dayDate, otherHasDay]);
+  // 他網在「同一時刻」的快照:基準點 (拖曳中 = selectedHour;否則目前電網當日尖峰小時)
+  const campusHour = selectedHour ?? dayPeakHour;
+  const otherLive = useMemo(() => {
+    if (!campusMode || !otherSnaps || otherSnaps.length !== 24 || campusHour == null) return undefined;
+    const lo = Math.max(0, Math.min(23, Math.floor(campusHour)));
+    const hi = Math.min(23, lo + 1);
+    const t = campusHour - lo;
+    return t > 0.0001 ? lerpSnap(otherSnaps[lo], otherSnaps[hi], t) : otherSnaps[lo];
+  }, [campusMode, otherSnaps, campusHour]);
+  // 全校模式只開放兩網皆有完整實測的日子
+  const campusDays = useMemo(() => {
+    if (!campusMode || !dayOpts || !otherOpts) return dayOpts?.days;
+    const o = new Set(otherOpts.days.map((d) => d.date));
+    return dayOpts.days.filter((d) => o.has(d.date));
+  }, [campusMode, dayOpts, otherOpts]);
 
   // 切換電網 (currentNet 變動) → 有快取先即時套用(切換無感),背景仍重新抓取驗證;不刷頁。切換時清掉上一網的時段/情境/錯誤殘留。
   useEffect(() => {
@@ -229,7 +279,7 @@ export default function MapExplorer() {
     for (const net of ids) {
       const d = ovData[net];
       if (!d) continue;
-      const result = net === currentNet && live ? live : d.pf;
+      const result = net === currentNet && live ? live : (net === otherNet && otherLive ? otherLive : d.pf);
       const ratioById = new Map(result?.transformer_loadings.map((t) => [t.transformer_id, t.load_ratio_percent]) ?? []);
       for (const b of d.buildings) {
         const L = buildingLetter(b.id);
@@ -244,11 +294,12 @@ export default function MapExplorer() {
       if (src) { if (net === currentNet) active.add(src); if (!seen.has(src)) { const mk = { letter: src, name: `受電站(${src}棟)`, ratio: null, net }; seen.set(src, mk); out.push(mk); } }
     }
     return { allMarkers: out, repByLetterAll: rep, activeLetters: active };
-  }, [ovData, networks, currentNet, loadedNet, scenario, pf]);
+  }, [ovData, networks, currentNet, loadedNet, scenario, pf, otherNet, otherLive]);
 
   // 右欄「校園供電總覽」= 南北兩系統合計 (ovData 為各系統 base 資料)
   const overview = useMemo(() => (networks.length ? networks.map((n) => n.id) : Object.keys(ovData))
-    .filter((net) => ovData[net]).map((net) => ({ net, buildings: ovData[net].buildings, trafos: ovData[net].trafos })), [networks, ovData]);
+    .filter((net) => ovData[net]).map((net) => ({ net, buildings: ovData[net].buildings, trafos: ovData[net].trafos,
+      live: net === otherNet ? otherLive : undefined })), [networks, ovData, otherNet, otherLive]);
   // 總覽點到他系統的設備/建物 → 先切換電網再聚焦 (切換不刷頁)
   const pickOverview = (net: string, f: NonNullable<typeof focus>) => {
     if (net !== currentNet) { setNetwork(net); setCurrentNet(net); }
@@ -415,7 +466,13 @@ export default function MapExplorer() {
       {/* 左:狀態 + KPI 面板 */}
       <div style={{ height: "100%", overflow: "hidden" }}>
         <StatsPanel dash={effDash} pf={effPf} dark={dark} daySnapshots={daySnapshots} curveDate={dayDate} peakHour={dayPeakHour} selectedHour={selectedHour} onScrubHour={scrubHour} dayDev={DEV_NETS.has(currentNet)}
-          dayOptions={dayOpts?.days} defaultDate={dayOpts?.default} onPickDate={pickDate} dayLoading={dayLoading} />
+          dayOptions={campusDays} defaultDate={dayOpts?.default} onPickDate={pickDate} dayLoading={dayLoading}
+          dual={campusMode && otherNet ? {
+            primary: { label: NET_COLOR[currentNet]?.label ?? currentNet, color: NET_COLOR[currentNet]?.[dark ? "dark" : "light"] ?? "#1677ff" },
+            second: { label: NET_COLOR[otherNet]?.label ?? otherNet, color: NET_COLOR[otherNet]?.[dark ? "dark" : "light"] ?? "#d46b08",
+              snapshots: otherSnaps, loading: otherLoading, missing: !!otherOpts && !otherHasDay },
+            yOptions: otherOpts?.days,
+          } : undefined} />
       </div>
 
       {/* 中:地圖 / 單線圖 切換 */}

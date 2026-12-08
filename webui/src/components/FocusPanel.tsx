@@ -113,7 +113,7 @@ function sourceCells(dash?: DashboardSummary) {
 const outageNote = (text: ReactNode) => <div style={{ marginTop: "var(--fp-gap)", fontSize: "var(--fp-small)", color: "#cf1322" }}>{text}</div>;
 
 /** 全校總覽用:單一電網的建物 + 變壓器 (南、北各一筆)。 */
-export interface NetOverview { net: string; buildings: BuildingSummary[]; trafos: TransformerDetail[] }
+export interface NetOverview { net: string; buildings: BuildingSummary[]; trafos: TransformerDetail[]; live?: PowerFlowResult }
 
 // 未選取時的右欄總覽:全校 (南+北電錶合計) 負載率最高設備 + 用電最高建築 + 需留意數 (皆可點跳焦點;
 // 點他系統項目由 onPick 切換電網)。模擬情境只屬於作用中電網,故只套到該網設備。
@@ -124,15 +124,22 @@ function OverviewSummary({ nets, onPick }: {
   // 套用作用中模擬情境的變壓器負載率(無情境則用 base)
   const { scenario, scenarioKind } = useNetScenario();
   const curNet = getNetwork();
-  const sMap = useMemo(() => new Map(scenario?.transformer_loadings.map((t) => [t.transformer_id, t.load_ratio_percent]) ?? []), [scenario]);
-  const effR = (net: string, t: TransformerDetail) =>
-    (scenario && net === curNet ? sMap.get(t.id) ?? t.load_ratio_percent ?? 0 : t.load_ratio_percent ?? 0);
+  // 各網負載率來源:全校日曲線時段 (n.live,他網) > 作用中電網情境 > base
+  const liveMaps = useMemo(() => {
+    const m = new Map<string, Map<string, number>>();
+    for (const n of nets) {
+      const src = n.live ?? (scenario && n.net === curNet ? scenario : null);
+      if (src) m.set(n.net, new Map(src.transformer_loadings.map((t) => [t.transformer_id, t.load_ratio_percent])));
+    }
+    return m;
+  }, [nets, scenario, curNet]);
+  const effR = (net: string, t: TransformerDetail) => liveMaps.get(net)?.get(t.id) ?? t.load_ratio_percent ?? 0;
 
   const allTrafos = useMemo(() => nets.flatMap((n) => n.trafos.map((t) => ({ net: n.net, t }))), [nets]);
   const topTrafos = useMemo(
     () => allTrafos.filter(({ t }) => t.load_ratio_percent != null)
       .sort((a, b) => effR(b.net, b.t) - effR(a.net, a.t)).slice(0, 5),
-    [allTrafos, scenario],   // eslint-disable-line react-hooks/exhaustive-deps
+    [allTrafos, liveMaps],   // eslint-disable-line react-hooks/exhaustive-deps
   );
   // 建築在情境下的用電:依其變壓器負載率變化等比例縮放(情境率/基準率),使「用電最高建築」隨拖曳連動
   const trByName = useMemo(() => new Map(allTrafos.map(({ net, t }) => [`${net}:${t.name}`, t])), [allTrafos]);
@@ -142,16 +149,17 @@ function OverviewSummary({ nets, onPick }: {
       const L = buildingLetter(b.id);
       const t = trByName.get(`${net}:${b.transformer_name}`);
       let f = 1;
-      if (scenario && net === curNet && t) {
+      const lm = liveMaps.get(net);
+      if (lm && t) {
         const baseR = t.load_ratio_percent ?? 0;
-        f = baseR > 0 ? (sMap.get(t.id) ?? baseR) / baseR : 1;
+        f = baseR > 0 ? (lm.get(t.id) ?? baseR) / baseR : 1;
       }
       const z = m.get(L) ?? { net, letter: L, name: b.name.replace(/\s*\(.*\)/, ""), load: 0, repId: b.id };
       z.load += b.estimated_load_kw * f; m.set(L, z);
     }
     return [...m.values()].sort((a, b) => b.load - a.load).slice(0, 5);
-  }, [nets, trByName, scenario, sMap, curNet]);
-  const watch = useMemo(() => allTrafos.filter(({ net, t }) => effR(net, t) >= 80).length, [allTrafos, scenario]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [nets, trByName, liveMaps]);
+  const watch = useMemo(() => allTrafos.filter(({ net, t }) => effR(net, t) >= 80).length, [allTrafos, liveMaps]);   // eslint-disable-line react-hooks/exhaustive-deps
   // 供電建築 = 兩系統建物字母聯集 + 受電站 (北 X 非負載建物需另計;南 H1 本身即建物,聯集自動去重)
   const buildingCount = useMemo(() => {
     const letters = new Set<string>();

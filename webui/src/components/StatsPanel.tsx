@@ -44,6 +44,9 @@ const LAT = 22.9925, LON = 120.2255;
 const CO2_EF = 0.494;
 
 // PV 導向環境:即時氣溫、雲量、日照(GHI),並估算模組溫度
+// 圖例色塊 (雙曲線):色塊表身分,數字仍用文字色
+const Swatch = ({ c }: { c: string }) => <span style={{ display: "inline-block", width: 10, height: 3, borderRadius: 2, background: c, marginInlineStart: 4 }} />;
+
 interface EnvData { temp?: number; cloud?: number; ghi?: number; live: boolean; failed?: boolean }
 
 // 模組溫度估算(NOCT 法):T_module ≈ T_ambient + (NOCT-20)/800 × GHI,NOCT≈45°C
@@ -75,7 +78,7 @@ function useEnv(): EnvData {
 }
 
 export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curveDate, peakHour, selectedHour, onScrubHour, dayDev = false,
-  dayOptions, defaultDate, onPickDate, dayLoading = false }: {
+  dayOptions, defaultDate, onPickDate, dayLoading = false, dual }: {
   dash: DashboardSummary; pf: PowerFlowResult; dark?: boolean;
   daySnapshots?: PowerFlowResult[];            // 歷史尖峰日 24h 實測快照(供拖曳基準點)
   curveDate?: string;                          // 曲線所屬日期(歷史尖峰最高日)
@@ -87,6 +90,12 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
   defaultDate?: string;                        // 平台基準日 (全期尖峰日)
   onPickDate?: (date: string) => void;
   dayLoading?: boolean;                        // 切換日期後 24h 潮流計算中
+  // 全校雙曲線:另一電網同一天曲線疊上 (共用基準點);yOptions = 他網可選日 (Y 軸固定刻度取兩網最大)
+  dual?: {
+    primary: { label: string; color: string };
+    second: { label: string; color: string; snapshots?: PowerFlowResult[]; loading?: boolean; missing?: boolean };
+    yOptions?: DayOption[];
+  };
 }) {
   const dayMap = useMemo(() => new Map((dayOptions ?? []).map((d) => [d.date, d])), [dayOptions]);
   const C = dark
@@ -137,11 +146,14 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
   const lastHour = useRef<number | null>(null);
   const scrubRef = useRef(onScrubHour);
   scrubRef.current = onScrubHour;
+  const gridRight = dual ? 22 : 10;            // 雙曲線右側留位給線尾標籤「北/南」
+  const gridRightRef = useRef(gridRight);
+  gridRightRef.current = gridRight;
   const fireFromClientX = (clientX: number) => {
     const el = chartBoxRef.current, cb = scrubRef.current;
     if (!el || !cb) return;
     const rect = el.getBoundingClientRect();
-    const plot = rect.width - 36 - 10;
+    const plot = rect.width - 36 - gridRightRef.current;
     if (plot <= 0) return;
     const h = Math.max(0, Math.min(23, ((clientX - rect.left - 36) / plot) * 23));
     if (lastHour.current == null || Math.abs(h - lastHour.current) >= 0.04) { lastHour.current = h; cb(h); }
@@ -168,25 +180,44 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
   // 不被 KPI 進場動畫每幀重渲染 churn(否則 setOption 連發會打斷曲線進場動畫)。
   // Y 軸固定刻度:以該電網全期可選日中的最高尖峰取整 (北 4,000 / 南 2,000 kW),切換日期時刻度不變,各日高低可直接比較。
   const yFixed = useMemo(() => {
-    const mx = Math.max(0, ...(dayOptions ?? []).map((d) => d.peak_kw));
+    const mx = Math.max(0, ...(dayOptions ?? []).map((d) => d.peak_kw), ...(dual?.yOptions ?? []).map((d) => d.peak_kw));
     if (!mx) return undefined;
     const step = 10 ** Math.floor(Math.log10(mx)) / 2;
     const max = Math.ceil(mx / step) * step;
     return { min: 0, max, interval: max / 4 };
-  }, [dayOptions]);
+  }, [dayOptions, dual?.yOptions]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 雙曲線:第二條 (他網同日) 的逐時值與基準點內插值
+  const secY = useMemo(() => (real && dual?.second.snapshots?.length === 24
+    ? dual.second.snapshots.map((s) => Math.round(s.total_load_kw)) : null), [real, dual?.second.snapshots]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const secVal = secY ? secY[mFloor] + ((secY[Math.min(23, mFloor + 1)] ?? secY[mFloor]) - secY[mFloor]) * (markIdx - mFloor) : 0;
+  const pColor = dual ? dual.primary.color : C.accent;
 
   const chartOption = useMemo(() => ({
     animationDuration: 900,
-    grid: { left: 36, right: 10, top: 14, bottom: 18 },
+    grid: { left: 36, right: gridRight, top: 14, bottom: 18 },
     tooltip: { trigger: "axis", valueFormatter: (v: number) => `${v} kW` },
     xAxis: { type: "category", data: trendX, boundaryGap: false, axisLabel: { color: C.muted, fontSize: 9 }, axisLine: { lineStyle: { color: C.border } } },
     yAxis: { type: "value", ...(real && yFixed ? yFixed : {}), axisLabel: { color: C.muted, fontSize: 9 }, splitLine: { lineStyle: { color: dark ? "#12283f" : "#f0f0f0" } } },
+    // 固定輸出兩條 series:ECharts 預設合併 option,若單曲線時直接拿掉第二條,舊線/線尾標籤會殘留 → 改以空資料清除。
     series: [{
+      name: dual ? `${dual.primary.label}電錶` : "總負載",
       type: "line", smooth: true, data: trendY, showSymbol: false, cursor: "ew-resize",
-      lineStyle: { color: C.accent, width: 2 }, areaStyle: { color: dark ? "rgba(0,229,255,.18)" : "rgba(22,119,255,.12)" },
-      markPoint: { symbol: "pin", symbolSize: 30, data: [{ coord: [markIdx, markVal], value: Math.round(markVal) }], label: { show: true, fontSize: 9, color: "#fff", formatter: "基準" }, itemStyle: { color: C.accent } },
+      lineStyle: { color: pColor, width: 2 }, itemStyle: { color: pColor },
+      areaStyle: { color: dark ? "rgba(0,229,255,.18)" : "rgba(22,119,255,.12)", opacity: dual ? 0 : 1 },
+      endLabel: { show: !!dual, formatter: dual?.primary.label ?? "", color: C.text, fontSize: 10, distance: 4 },
+      labelLayout: { moveOverlap: "shiftY" },
+      markPoint: { symbol: "pin", symbolSize: 30, data: [{ coord: [markIdx, markVal], value: Math.round(markVal) }], label: { show: true, fontSize: 9, color: "#fff", formatter: "基準" }, itemStyle: { color: pColor } },
+    }, {
+      name: dual ? `${dual.second.label}電錶` : "—",
+      type: "line", smooth: true, data: dual && secY ? secY : [], showSymbol: false, cursor: "ew-resize",
+      lineStyle: { color: dual?.second.color ?? C.accent, width: 2 }, itemStyle: { color: dual?.second.color ?? C.accent },
+      endLabel: { show: !!(dual && secY), formatter: dual?.second.label ?? "", color: C.text, fontSize: 10, distance: 4 },
+      labelLayout: { moveOverlap: "shiftY" },
+      markPoint: { symbol: "circle", symbolSize: 9, data: dual && secY ? [{ coord: [markIdx, secVal] }] : [], label: { show: false },
+        itemStyle: { color: dual?.second.color ?? C.accent, borderColor: dark ? "#0d1b2a" : "#fff", borderWidth: 2 } },
     }],
-  }), [trendX, trendY, markIdx, markVal, dark, C.muted, C.border, C.accent, real, yFixed]);
+  }), [trendX, trendY, markIdx, markVal, dark, C.muted, C.border, C.accent, C.text, real, yFixed, dual, secY, secVal, pColor, gridRight]);
 
   // 負載率最高的變壓器(顯示在「最大變壓器」KPI 後)
   const maxTr = useMemo(() => pf.transformer_loadings.reduce<typeof pf.transformer_loadings[number] | null>(
@@ -270,7 +301,15 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
             {dayLoading && <span style={{ fontSize: 10, color: C.accent }}>計算中…</span>}
             {dayDate && dayMap.get(dayDate)?.adjusted && !dayLoading && <Tooltip title="此日 EMS 資料經清洗修正(補傳攤回/短斷線補值/內插),逐時形狀可信度較低"><Tag color="orange" style={{ fontSize: 10, margin: 0, lineHeight: "16px" }}>修正</Tag></Tooltip>}
           </div>
-          {real
+          {real && dual
+            ? <div style={{ color: C.muted, fontSize: 10, whiteSpace: "nowrap", marginInlineStart: "auto", display: "flex", alignItems: "center", gap: 3 }}>
+                <span style={{ color: C.text }}>{pinLabel}</span>
+                <Swatch c={dual.primary.color} /><span style={{ color: C.text }}>{dual.primary.label} {Math.round(markVal).toLocaleString()}</span>
+                <Swatch c={dual.second.color} />
+                <span style={{ color: C.text }}>{dual.second.label} {secY ? Math.round(secVal).toLocaleString() : dual.second.loading ? "載入中…" : dual.second.missing ? "此日無資料" : "—"}</span>
+                <span>kW</span>
+              </div>
+            : real
             ? <div style={{ color: C.accent, fontSize: 10, whiteSpace: "nowrap", marginInlineStart: "auto" }}>{pinLabel} · {Math.round(markVal)} kW · 拖曳切換</div>
             : dayDev
               ? null

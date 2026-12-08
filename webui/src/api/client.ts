@@ -141,6 +141,18 @@ export const api = {
     return get<FD>(napi("/scenario/forecast-day"));
   },
   forecastDayDates: () => get<DayOptions>(napi("/scenario/forecast-day/dates")),
+  forecastDayDatesOf: (net: string) => get<DayOptions>(`/api/${net}/scenario/forecast-day/dates`),
+  // 指定電網某日 24h 快照 (全校雙曲線用);北網且為靜態檔那天 → 用靜態檔 (瞬間)
+  forecastDayOf: async (net: string, date: string): Promise<{ date: string; peak_hour: number; snapshots: PowerFlowResult[] }> => {
+    type FD = { date: string; peak_hour: number; snapshots: PowerFlowResult[] };
+    if (net === "north") {
+      try {
+        const r = await fetch(asset("forecast-day.json"), { cache: "no-store" });
+        if (r.ok) { const j = (await r.json()) as FD; if (j.date === date) return j; }
+      } catch { /* 退回 API */ }
+    }
+    return get<FD>(`/api/${net}/scenario/forecast-day?date=${encodeURIComponent(date)}`);
+  },
   demand: (contractKw?: number, rate?: number) => {
     const q = new URLSearchParams();
     if (contractKw != null) q.set("contract_kw", String(contractKw));
