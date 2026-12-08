@@ -2,12 +2,19 @@
 import { Button, Card, DatePicker, Divider, Empty, Input, InputNumber, Segmented, Select, Slider, Spin, Tag, message } from "antd";
 import { useEffect, useMemo, useState } from "react";
 import { api, getNetwork, setNetwork } from "../api/client";
-import type { BuildingSummary, DashboardSummary, FeederDetail, PlanSimulateResult, PowerFlowResult, ScenarioComparison, ScenarioRequest, TransformerDetail } from "../api/types";
+import type { BuildingSummary, DashboardSummary, FeederDetail, PlanSimulateResult, PowerFlowResult, ScenarioComparison, ScenarioRequest, TopologyGraph, TransformerDetail } from "../api/types";
+import SingleLineSvg from "../components/SingleLineSvg";
+import EquipmentCheckTable from "../components/EquipmentCheckTable";
+import StudyCaseCompare from "../components/StudyCaseCompare";
+import { useStudyCases } from "../lib/studyCases";
+import { checkSummary, buildChecks } from "../lib/equipmentCheck";
 import CampusMapStatic, { type MapMarker } from "../components/CampusMapStatic";
 import { useFocus } from "../focus/FocusContext";
 import { useActiveScenario } from "../scenario/ActiveScenarioContext";
 import { buildingLetter, type Pt, SOURCE_LETTER_BY_NET } from "../lib/campusPositions";
 import { appendTransformer, KVA_OPTIONS, LV_OPTIONS, newPlanBuilding, PLAN_COLOR, USAGE_OPTIONS, usePlanBuildings } from "../lib/planBuildings";
+
+const netList_name = (id: string, nets: { id: string; name: string }[]) => nets.find((n) => n.id === id)?.name ?? (id === "south" ? "南電錶" : "北電錶");
 
 function markersFrom(result: PowerFlowResult, buildings: BuildingSummary[], net: string): MapMarker[] {
   const tr = new Map(result.transformer_loadings.map((t) => [t.transformer_id, t.load_ratio_percent]));
@@ -60,6 +67,12 @@ export default function Scenario() {
   const [ts, setTs] = useState<string>();          // 模擬時間點 "YYYY-MM-DD HH:mm"
   const [pvf, setPvf] = useState<number>(0.8);     // 太陽能出力係數
 
+  // 中間區檢視:地圖 / 單線圖 / 設備檢核 / 方案比較 (仿商用軟體的 Study Case 工作流程)
+  const [view, setView] = useState<"map" | "sld" | "check" | "cases">("map");
+  const [graph, setGraph] = useState<TopologyGraph>();
+  const [runDesc, setRunDesc] = useState<{ kind: string; desc: string } | null>(null);   // 最近一次模擬的設定摘要 (存方案用)
+  const [caseName, setCaseName] = useState("");
+
   const [networks, setNetworks] = useState<{ id: string; name: string }[]>([]);   // 可切換電網 (南/北)
   const [currentNet, setCurrentNet] = useState(getNetwork());                       // 當前電網 (state → 切換重抓重繪,不刷頁)
   useEffect(() => { api.networks().then(setNetworks).catch(() => undefined); }, []);
@@ -67,6 +80,7 @@ export default function Scenario() {
   // 規劃建物(what-if 新增建物;此版純前端 localStorage,尚未接潮流)
   const [mode, setMode] = useState<"scenario" | "plan">("scenario");
   const { items: plans, add: addPlan, update: updatePlan, remove: removePlan } = usePlanBuildings(currentNet);
+  const studies = useStudyCases(currentNet);
   const [placing, setPlacing] = useState(false);
   const [selPlan, setSelPlan] = useState<string | null>(null);
   const [planCmp, setPlanCmp] = useState<PlanSimulateResult | null>(null);   // 加入模擬結果
@@ -99,7 +113,9 @@ export default function Scenario() {
         id: p.id, name: p.name, cable_length_m: p.cableLength_m, cross_section_mm2: null,
         transformers: p.transformers.map((t) => ({ capacity_kva: t.capacity_kva, lv_voltage: t.lv_voltage, load_kw: t.load_kw, pf: t.pf })),
       })),
-    }).then((r) => { setPlanCmp(r); setSelPlan(null); setScenario(r.scenario, "whatif", currentNet, "新增建物"); })
+    }).then((r) => {
+      setPlanCmp(r); setSelPlan(null);
+      setRunDesc({ kind: "新增建物", desc: plans.map((p) => `${p.name}(${p.transformers.map((t) => `${t.capacity_kva}kVA/${t.load_kw}kW`).join("+")})`).join("、") }); setScenario(r.scenario, "whatif", currentNet, "新增建物"); })
       .catch((e) => message.error(String(e.message ?? e))).finally(() => setRunning(false));
   };
 
@@ -115,7 +131,8 @@ export default function Scenario() {
   useEffect(() => {
     setCmp(null); setScenario(null); setTs(undefined);
     setZone(undefined); setZoneKw(null); setTr(undefined); setTrKva(null); setFd(undefined); setFdM(null);
-    setSelPlan(null); setPlacing(false); setPlanCmp(null);
+    setSelPlan(null); setPlacing(false); setPlanCmp(null); setRunDesc(null); setGraph(undefined);
+    api.topology().then(setGraph).catch(() => undefined);
     Promise.all([api.dashboard(), api.powerflow(), api.buildings(), api.transformers(), api.feeders()])
       .then(([d, p, b, t, f]) => { setBase(d); setBasePf(p); setBuildings(b); setTrafos(t); setFeeders(f); setTotal(d.total_load_kw); })
       .catch((e) => message.error(String(e.message ?? e)));
@@ -124,7 +141,7 @@ export default function Scenario() {
   const runForecast = () => {
     if (!ts) { message.warning("請先選擇模擬時間點"); return; }
     setRunning(true);
-    api.runForecast({ timestamp: ts, pv_factor: pvf }).then((c) => { setCmp(c); setScenario(c.scenario, "whatif", currentNet, `預測 ${ts}`); })
+    api.runForecast({ timestamp: ts, pv_factor: pvf }).then((c) => { setCmp(c); setRunDesc({ kind: "時間點預測", desc: `${ts},太陽能 ×${pvf}` }); setScenario(c.scenario, "whatif", currentNet, `預測 ${ts}`); })
       .catch((e) => message.error(String(e.message ?? e))).finally(() => setRunning(false));
   };
 
@@ -158,8 +175,13 @@ export default function Scenario() {
     }
     if (tr && trKva != null) req.transformer_capacities = { [tr]: trKva };
     if (fd && fdM != null) req.feeder_lengths = { [fd]: fdM };
+    const parts: string[] = [];
+    if (req.total_load_kw != null) parts.push(`總負載 ${req.total_load_kw} kW`);
+    if (zone && zoneKw != null) parts.push(`${zone}棟 ${Math.round(zoneKw)} kW`);
+    if (tr && trKva != null) parts.push(`${trafos.find((t) => t.id === tr)?.name ?? tr} → ${trKva} kVA`);
+    if (fd && fdM != null) parts.push(`${feeders.find((f) => f.id === fd)?.name ?? fd} → ${Math.round(fdM)} m`);
     setRunning(true);
-    api.runScenario(req).then((c) => { setCmp(c); setScenario(c.scenario, "whatif", currentNet, "情境模擬"); }).catch((e) => message.error(String(e.message ?? e))).finally(() => setRunning(false));
+    api.runScenario(req).then((c) => { setCmp(c); setRunDesc({ kind: "手動 what-if", desc: parts.join("、") || "無變更" }); setScenario(c.scenario, "whatif", currentNet, "情境模擬"); }).catch((e) => message.error(String(e.message ?? e))).finally(() => setRunning(false));
   };
   const reset = () => { setTotal(base?.total_load_kw ?? 0); setZone(undefined); setZoneKw(null); setTr(undefined); setTrKva(null); setFd(undefined); setFdM(null); setCmp(null); setScenario(null); setTs(undefined); };
 
@@ -171,6 +193,29 @@ export default function Scenario() {
     if (!planCmp) return undefined;
     return Object.fromEntries(planCmp.building_loadings.map((b) => [b.id, b.load_ratio_percent]));
   }, [planCmp]);
+  const active = mode === "plan" ? planCmp : cmp;   // 目前顯示中的 前/後 對比
+  const activeSum = useMemo(() => (active ? checkSummary(buildChecks(active.scenario)) : null), [active]);
+  const netName = netList_name(currentNet, networks);
+  const saveCase = () => {
+    if (!active || !runDesc) return;
+    const name = caseName.trim() || `方案 ${String.fromCharCode(65 + studies.items.length % 26)}`;
+    studies.save(name, runDesc.kind, runDesc.desc, active.base, active.scenario);
+    setCaseName("");
+    message.success(`已儲存「${name}」,可在「方案比較」並排檢視`);
+  };
+  const saveBox = active && runDesc && (
+    <div style={{ background: "#f6f8fc", border: "1px solid #e3e8f2", borderRadius: 6, padding: 8, marginBottom: 10 }}>
+      <div style={{ fontSize: 12, color: "#666", marginBottom: 6, lineHeight: 1.5 }}>
+        <Tag style={{ margin: 0 }}>{runDesc.kind}</Tag> {runDesc.desc}
+        {activeSum && <div style={{ marginTop: 4 }}>設備檢核:<b style={{ color: activeSum.fail ? "#cf1322" : "#3f8600" }}>不合格 {activeSum.fail}</b>、<b style={{ color: activeSum.warn ? "#d46b08" : "#3f8600" }}>注意 {activeSum.warn}</b>
+          <a style={{ marginInlineStart: 8 }} onClick={() => setView("check")}>看明細</a></div>}
+      </div>
+      <div style={{ display: "flex", gap: 6 }}>
+        <Input size="small" placeholder={`方案 ${String.fromCharCode(65 + studies.items.length % 26)}`} value={caseName} onChange={(e) => setCaseName(e.target.value)} onPressEnter={saveCase} />
+        <Button size="small" type="primary" onClick={saveCase}>儲存為方案</Button>
+      </div>
+    </div>
+  );
   const switchNet = (id: string) => { if (id !== currentNet) { setNetwork(id); setCurrentNet(id); } };
   const netList = networks.length ? networks : [{ id: "north", name: "北電錶" }, { id: "south", name: "南電錶" }];
   const newOverload = useMemo(() => {
@@ -273,7 +318,9 @@ export default function Scenario() {
       <Card size="small" style={{ height: "100%" }}
         title={
           <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-            {cmp ? "模擬後負載分布" : "現況負載分布"}
+            <Segmented size="small" value={view} onChange={(v) => setView(v as typeof view)}
+              options={[{ label: "地圖", value: "map" }, { label: "單線圖", value: "sld" }, { label: "設備檢核", value: "check" }, { label: `方案比較${studies.items.length ? `(${studies.items.length})` : ""}`, value: "cases" }]} />
+            <span style={{ fontSize: 12, color: active ? "#d46b08" : "#999", fontWeight: 600 }}>{active ? "模擬後" : "現況"}</span>
             {/* 電網切換 (南/北),與地圖頁一致;南電錶模型開發中就近標示 */}
             {netList.map((n) => (
               <Tag key={n.id} color={n.id === currentNet ? "geekblue" : "default"} style={{ cursor: "pointer", opacity: n.id === currentNet ? 1 : 0.7, fontWeight: 700 }}
@@ -285,12 +332,27 @@ export default function Scenario() {
           </span>
         }
         styles={{ body: { padding: 8, height: "calc(100% - 39px)", display: "flex", flexDirection: "column" } }}
-        extra={
+        extra={(view === "map" || view === "sld") &&
           <span style={{ fontSize: 12, color: "#999" }}>
             <Tag color="#52c41a">正常</Tag><Tag color="#fadb14">中載</Tag><Tag color="#fa8c16">吃緊</Tag><Tag color="#ff4d4f">過載&gt;100%</Tag>
           </span>
         }>
-        <div style={{ flex: 1, minHeight: 0, display: "flex", justifyContent: "center" }}>
+        {view === "sld" && (
+          <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
+            {graph && mapResult ? <SingleLineSvg graph={graph} pf={mapResult} onSelect={() => undefined} /> : <Spin style={{ display: "block", marginTop: 80 }} />}
+          </div>
+        )}
+        {view === "check" && mapResult && (
+          <div style={{ flex: 1, minHeight: 0, padding: 4 }}>
+            <EquipmentCheckTable pf={active ? active.scenario : mapResult} before={active?.base} title={`${netName} · ${active ? `模擬後(${runDesc?.kind ?? ""})` : "現況"}`} />
+          </div>
+        )}
+        {view === "cases" && (
+          <div style={{ flex: 1, minHeight: 0, padding: 4 }}>
+            <StudyCaseCompare cases={studies.items} onRemove={studies.remove} onRename={studies.rename} netName={netName} />
+          </div>
+        )}
+        <div style={{ flex: 1, minHeight: 0, display: view === "map" ? "flex" : "none", justifyContent: "center" }}>
           {shown && <CampusMapStatic markers={markers} fitHeight hideLegend
             planBuildings={plans}
             placingPlan={mode === "plan" && placing}
@@ -311,6 +373,7 @@ export default function Scenario() {
                 <b style={{ color: PLAN_COLOR }}>加入 {plans.length} 棟後</b>
                 <Button size="small" onClick={() => setPlanCmp(null)}>繼續編輯</Button>
               </div>
+              {saveBox}
               <CompareRow label="總負載" before={planCmp.base.total_load_kw} after={planCmp.scenario.total_load_kw} unit="kW" />
               <CompareRow label="系統損耗" before={planCmp.base.system_loss_kw} after={planCmp.scenario.system_loss_kw} unit="kW" />
               <CompareRow label="最低電壓" before={planCmp.base.min_voltage_pu} after={planCmp.scenario.min_voltage_pu} unit="pu" worseWhenUp={false} />
@@ -397,6 +460,7 @@ export default function Scenario() {
           )
         ) : !cmp ? <Empty description="設定左側參數後按「執行模擬」" style={{ paddingTop: 50 }} /> : (
           <>
+            {saveBox}
             <CompareRow label="總負載" before={cmp.base.total_load_kw} after={cmp.scenario.total_load_kw} unit="kW" />
             <CompareRow label="系統損耗" before={cmp.base.system_loss_kw} after={cmp.scenario.system_loss_kw} unit="kW" />
             <CompareRow label="　鐵損(空載)" before={cmp.base.iron_loss_kw} after={cmp.scenario.iron_loss_kw} unit="kW" />
