@@ -534,7 +534,7 @@ export interface MonthlyBill {
 // 單線圖 ⇄ EMS 電錶對應 (南電錶)
 export interface MeterMappingRow {
   vcb: string; vcb_name: string; transformer: string; capacity_kva: number;
-  meters: string[]; method: "direct" | "split" | "scaled" | "fallback"; note: string;
+  meters: string[]; method: "direct" | "split" | "scaled" | "fallback" | "calibrated" | "capacity"; note: string;
   excel_kw: number | null; base_kw: number; mean_kw: number; p95_kw: number; max_kw: number; coverage_pct: number;
 }
 export interface MeterReport {
@@ -548,6 +548,16 @@ export interface MeterReport {
     catchup_spread: { start: string; hours: number; catchup_kw: number }[];
     absorbed_regions: { start: string; end: string; scale: number }[];
     adjusted_day_count: number;
+  };
+}
+
+// 北電錶:單線圖 ⇄ EMS 饋線電錶對應 (GET /api/north/assets/meters)。北 EMS 只有饋線層級電錶。
+export interface NorthMeterReport {
+  base_timestamp: string;
+  rows: MeterMappingRow[];
+  quality: {
+    files: string[]; start: string; end: string; hours: number; missing_hours: number; nan_values: number; negatives: number;
+    raw_peak_kw: number; smoothed_peak_kw: number; method_counts: { direct: number; calibrated: number; capacity: number };
   };
 }
 
