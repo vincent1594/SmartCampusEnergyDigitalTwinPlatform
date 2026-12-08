@@ -93,7 +93,7 @@ function useEnv(): EnvData {
 }
 
 export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curveDate, peakHour, selectedHour, onScrubHour,
-  dayOptions, defaultDate, onPickDate, dayLoading = false, dual, kpiScope, trafoBldg, simKw }: {
+  dayOptions, defaultDate, onPickDate, dayLoading = false, dual, kpiScope, trafoBldg, simKw, kpiSplit, kpiNetTag, netLabel }: {
   dash: DashboardSummary; pf: PowerFlowResult; dark?: boolean;
   daySnapshots?: PowerFlowResult[];            // 歷史尖峰日 24h 實測快照(供拖曳基準點)
   curveDate?: string;                          // 曲線所屬日期(歷史尖峰最高日)
@@ -105,6 +105,9 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
   onPickDate?: (date: string) => void;
   dayLoading?: boolean;                        // 切換日期後 24h 潮流計算中
   kpiScope?: string;                           // KPI 範圍標示 (全校模式:「全校 北+南」)
+  kpiSplit?: { label: string; color: string; load?: number; loss?: number; missing?: string }[];   // 全校:總負載/損耗的南北分項
+  kpiNetTag?: { minV?: string; maxTr?: string };  // 全校:最低電壓 / 最大變壓器所在電網 (北/南)
+  netLabel?: string;                           // 單一電網模式:總負載/損耗標題後標電網名
   trafoBldg?: Record<string, string>;          // 變壓器 → 供電棟別代號 (TR_P → P、TR_CD → C/D、TR_H6_1 → H6)
   simKw?: { primary?: number; second?: number }; // 規劃模擬總負載 (單一時間點) → 曲線上標「◆ 模擬點」於基準點位置
   // 全校雙曲線:另一電網同一天曲線疊上 (共用基準點);yOptions = 他網可選日 (Y 軸固定刻度取兩網最大)
@@ -126,16 +129,35 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
   const Demo = <Tag style={{ marginInlineStart: 4, color: C.muted, borderColor: C.border, background: "transparent", fontSize: 10 }}>示意</Tag>;
   const env = useEnv();
 
-  const Kpi = ({ label, value, unit, accent, demo, extra, icon }: { label: React.ReactNode; value: React.ReactNode; unit?: string; accent: string; demo?: boolean; extra?: string; icon?: React.ReactNode }) => (
-    <div style={{ ...panel, padding: "8px 10px 8px 12px", flex: 1, borderLeft: `3px solid ${accent}`, position: "relative", overflow: "hidden" }}>
+  const Kpi = ({ label, value, unit, accent, demo, extra, icon, sub, tip }: { label: React.ReactNode; value: React.ReactNode; unit?: string; accent: string; demo?: boolean; extra?: string; icon?: React.ReactNode; sub?: React.ReactNode; tip?: string }) => (
+    <Tooltip title={tip}>
+    <div style={{ ...panel, padding: "8px 10px 8px 12px", flex: 1, minWidth: 0, borderLeft: `3px solid ${accent}`, position: "relative", overflow: "hidden" }}>
       {icon && <span style={{ position: "absolute", top: 8, right: 10, color: accent, opacity: dark ? 0.5 : 0.26, fontSize: 16 }}>{icon}</span>}
       <div style={{ color: C.muted, fontSize: 12 }}>{label}{demo && Demo}</div>
       <div style={{ color: accent, fontSize: 20, fontWeight: 700, textShadow: dark ? `0 0 10px ${accent}66` : "none", lineHeight: 1.3, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
         {value}<span style={{ fontSize: 11, color: C.text, marginInlineStart: 3 }}>{unit}</span>
         {extra && <span style={{ fontSize: 10, color: C.muted, marginInlineStart: 4 }}>/ {extra}</span>}
       </div>
+      {sub}
+    </div>
+    </Tooltip>
+  );
+  // 全校:南北分項 (色點與日負載曲線一致);缺資料者標示原因,避免把單網誤當全校
+  const splitRows = (k: "load" | "loss", dec: number) => kpiSplit && (
+    <div style={{ marginTop: 1 }}>
+      {kpiSplit.map((s) => (
+        <div key={s.label} style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, lineHeight: 1.4, color: C.muted, whiteSpace: "nowrap" }}>
+          <span style={{ width: 6, height: 6, borderRadius: "50%", background: s.color, flex: "0 0 auto" }} />
+          <span>{s.label}</span>
+          <span style={{ marginInlineStart: "auto", color: C.text, fontVariantNumeric: "tabular-nums" }}>
+            {s[k] != null ? s[k]!.toLocaleString(undefined, { maximumFractionDigits: dec, minimumFractionDigits: dec }) : `—(${s.missing})`}
+          </span>
+        </div>
+      ))}
     </div>
   );
+  const netTitle = (t: string) => (netLabel ? <>{t} <span style={{ fontSize: 10.5, opacity: 0.85 }}>· {netLabel}</span></> : t);
+  const tagNet = (net: string | undefined, txt: string | undefined) => (txt && net ? `${net}·${txt}` : txt);
 
   // 日負載曲線:有 daySnapshots(當日 24h 錨定快照)→ 真實逐時、可拖曳基準點;否則退回示意形狀。
   const basisHour = Math.min(23, Math.max(0, Number(dash.load_basis?.match(/(\d{1,2}):\d{2}/)?.[1] ?? 14)));
@@ -279,12 +301,16 @@ export default function StatsPanel({ dash, pf, dark = false, daySnapshots, curve
       </div>
 
       <div style={{ display: "flex", gap: 8 }}>
-        <Kpi label="總負載" value={<CountUp value={dash.total_load_kw} decimals={0} />} unit="kW" accent={C.accent} extra={`${Math.round(dash.total_load_kvar)} kVAR`} icon={<ThunderboltOutlined />} />
-        <Kpi label="系統損耗" value={<CountUp value={dash.system_loss_kw} decimals={1} />} unit="kW" accent="#fa8c16" extra={`${Math.round(dash.system_loss_kvar)} kVAR`} icon={<FireOutlined />} />
+        <Kpi label={kpiSplit ? "總負載 · 全校" : netTitle("總負載")} value={<CountUp value={dash.total_load_kw} decimals={0} />} unit="kW" accent={C.accent}
+          extra={kpiSplit ? undefined : `${Math.round(dash.total_load_kvar)} kVAR`} tip={kpiSplit ? `無效功率 ${Math.round(dash.total_load_kvar)} kVAR` : undefined}
+          icon={<ThunderboltOutlined />} sub={splitRows("load", 0)} />
+        <Kpi label={kpiSplit ? "系統損耗 · 全校" : netTitle("系統損耗")} value={<CountUp value={dash.system_loss_kw} decimals={1} />} unit="kW" accent="#fa8c16"
+          extra={kpiSplit ? undefined : `${Math.round(dash.system_loss_kvar)} kVAR`} tip={kpiSplit ? `無效損耗 ${Math.round(dash.system_loss_kvar)} kVAR` : undefined}
+          icon={<FireOutlined />} sub={splitRows("loss", 1)} />
       </div>
       <div style={{ display: "flex", gap: 8 }}>
-        <Kpi label="最低電壓" value={<CountUp value={dash.min_voltage_pu} decimals={4} />} unit="pu" accent={dash.min_voltage_pu < 0.95 ? "#ff4d4f" : "#52c41a"} extra={bldCode(pf)} icon={<DashboardOutlined />} />
-        <Kpi label="最大變壓器" value={<CountUp value={dash.max_transformer_load_ratio_percent} decimals={1} />} unit="%" accent="#faad14" extra={maxTr ? (trafoBldg?.[maxTr.transformer_name] ? `${trafoBldg[maxTr.transformer_name]}棟` : maxTr.transformer_name) : undefined} icon={<DeploymentUnitOutlined />} />
+        <Kpi label="最低電壓" value={<CountUp value={dash.min_voltage_pu} decimals={4} />} unit="pu" accent={dash.min_voltage_pu < 0.95 ? "#ff4d4f" : "#52c41a"} extra={tagNet(kpiNetTag?.minV, bldCode(pf))} icon={<DashboardOutlined />} />
+        <Kpi label="最大變壓器" value={<CountUp value={dash.max_transformer_load_ratio_percent} decimals={1} />} unit="%" accent="#faad14" extra={tagNet(kpiNetTag?.maxTr, maxTr ? (trafoBldg?.[maxTr.transformer_name] ? `${trafoBldg[maxTr.transformer_name]}棟` : maxTr.transformer_name) : undefined)} icon={<DeploymentUnitOutlined />} />
       </div>
       <div style={{ display: "flex", gap: 8 }}>
         <Kpi label="系統總功因" value={<CountUp value={sysPf} decimals={2} />} accent={pfColor} icon={<PercentageOutlined />} />
