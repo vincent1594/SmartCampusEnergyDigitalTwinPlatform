@@ -3,17 +3,17 @@
 安全保證:base net / base 結果皆快取且唯讀;每次模擬都是 deepcopy 後改 clone,
 request 之間無狀態、不互相汙染。
 
-四種修改 (皆可選):
+五種修改 (皆可選):
 1. 單棟建築負載 kW (依該負載原 pf 同步調整無功)
 2. 總負載 kW —— 依 base 各棟比例自動分配
 3. 變壓器容量 kVA
 4. 饋線長度 m
+5. 新增分散式電源 (太陽能 / 儲能),接在指定變壓器二次側;單一時刻功率
 """
 from __future__ import annotations
 
 import copy
 
-import networks.north.models.network_builder as _nb  # type: ignore
 
 from webapi import state
 from webapi.engine import _build_index
@@ -65,7 +65,27 @@ def run_scenario(req: ScenarioRequest) -> ScenarioComparison:
             if ki is not None:
                 net.line.at[ki, "length_km"] = length_m / 1000.0
 
+    # 5) 新增分散式電源:太陽能 = sgen (發電為正);儲能 = storage (pandapower 充電為正 → 放電取負)
+    added_gen = 0.0
+    if req.ders:
+        import pandapower as pp
+        for k, d in enumerate(req.ders):
+            ti = index.trafo_by_name.get(d.transformer_id)
+            if ti is None:
+                raise ValueError(f"找不到變壓器 {d.transformer_id}")
+            if d.kind == "pv" and d.p_kw < 0:
+                raise ValueError("太陽能出力不可為負")
+            bus = int(net.trafo.at[ti, "lv_bus"])
+            if d.kind == "pv":
+                pp.create_sgen(net, bus, p_mw=d.p_kw / 1000.0, q_mvar=0.0, name=f"WHATIF_PV_{k}", type="PV")
+            else:
+                pp.create_storage(net, bus, p_mw=-d.p_kw / 1000.0, max_e_mwh=0.0, name=f"WHATIF_ESS_{k}", type="BESS")
+            added_gen += max(0.0, d.p_kw)
+
     scenario_result = solve_net(model, net, index)
+    if added_gen:
+        scenario_result = scenario_result.model_copy(update={
+            "der_generation_kw": round(scenario_result.der_generation_kw + added_gen, 1)})
     return ScenarioComparison(base=base_result, scenario=scenario_result)
 
 

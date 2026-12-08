@@ -251,3 +251,31 @@ def test_short_circuit(client, nid):
     big = client.get(f"/api/{nid}/scenario/short-circuit", params={"s_sc_mva": 500}).json()
     assert big["max_lv_ka"] >= d["max_lv_ka"] and big["max_hv_ka"] > d["max_hv_ka"]
     assert client.get(f"/api/{nid}/scenario/short-circuit", params={"s_sc_mva": 1}).status_code == 400
+
+
+def test_whatif_der(client):
+    """what-if 新增儲能/太陽能:放電使該變壓器負載與台電購電下降;太陽能大於當地負載 → 逆送;錯誤輸入回 400。"""
+    def run(body):
+        r = client.post("/api/north/scenario/run", json=body)
+        assert r.status_code == 200, r.text[:200]
+        s = r.json()["scenario"]
+        return s, {t["transformer_id"]: t for t in s["transformer_loadings"]}
+    s0, t0 = run({})
+    s1, t1 = run({"ders": [{"kind": "ess", "transformer_id": "TR_P", "p_kw": 100}]})
+    assert t1["TR_P"]["load_ratio_percent"] < t0["TR_P"]["load_ratio_percent"]
+    assert s0["grid_import_kw"] - s1["grid_import_kw"] == pytest.approx(100, abs=3)
+    assert s1["der_generation_kw"] == pytest.approx(s0["der_generation_kw"] + 100, abs=0.2)
+    s2, t2 = run({"ders": [{"kind": "pv", "transformer_id": "TR_P", "p_kw": 500}]})
+    assert t2["TR_P"]["power_kw"] < 0                       # 逆送
+    s3, _ = run({"ders": [{"kind": "ess", "transformer_id": "TR_P", "p_kw": -100}]})
+    assert s3["grid_import_kw"] > s0["grid_import_kw"]      # 充電 = 多買電
+    assert client.post("/api/north/scenario/run", json={"ders": [{"kind": "pv", "transformer_id": "XX", "p_kw": 10}]}).status_code == 400
+    assert client.post("/api/north/scenario/run", json={"ders": [{"kind": "pv", "transformer_id": "TR_P", "p_kw": -5}]}).status_code == 400
+
+
+@pytest.mark.parametrize("nid,tr", [("north", "TR_P"), ("south", "TR_O")])
+def test_whatif_der_status_ok(client, nid, tr):
+    """加入分散式電源後不得誤判為未供電 (供電量需計入太陽能/儲能出力)。"""
+    for d in ({"kind": "pv", "transformer_id": tr, "p_kw": 100}, {"kind": "ess", "transformer_id": tr, "p_kw": -50}):
+        s = client.post(f"/api/{nid}/scenario/run", json={"ders": [d]}).json()["scenario"]
+        assert s["status"] == "OK" and s["converged"] is True, (nid, d, s["status"])

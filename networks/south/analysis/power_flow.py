@@ -119,7 +119,13 @@ def _check_convergence(net) -> Dict:
     nominal = net.load["p_mw"].sum() * 1000 if len(net.load) > 0 else 0
     ext_p = net.res_ext_grid["p_mw"].sum() * 1000 if len(net.ext_grid) > 0 else 0
     loss = (net.res_line["pl_mw"].sum() + net.res_trafo["pl_mw"].sum()) * 1000
-    unserved = nominal - (ext_p - loss)
+    # 分散式電源 (sgen 發電為正;storage 充電為正) 也是供電來源
+    der = 0.0
+    if len(net.sgen) > 0 and len(net.res_sgen) > 0:
+        der += float(net.res_sgen["p_mw"].fillna(0).sum()) * 1000
+    if len(net.storage) > 0 and len(net.res_storage) > 0:
+        der -= float(net.res_storage["p_mw"].fillna(0).sum()) * 1000
+    unserved = nominal - (ext_p + der - loss)
     if unserved > 1.0:
         check["unserved_load_kw"] = round(unserved, 1)
 
