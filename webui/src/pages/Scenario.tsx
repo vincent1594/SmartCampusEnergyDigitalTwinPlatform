@@ -72,7 +72,6 @@ export default function Scenario() {
   const [cmp, setCmp] = useState<ScenarioComparison | null>(null);
   const [running, setRunning] = useState(false);
   const [ts, setTs] = useState<string>();          // 模擬時間點 "YYYY-MM-DD HH:mm"
-  const [pvf, setPvf] = useState<number>(0.8);     // 太陽能出力係數
 
   const [networks, setNetworks] = useState<{ id: string; name: string }[]>([]);   // 可切換電網 (南/北)
   const [currentNet, setCurrentNet] = useState(getNetwork());                       // 當前電網 (state → 切換重抓重繪,不刷頁)
@@ -145,7 +144,8 @@ export default function Scenario() {
   const runForecast = () => {
     if (!ts) { message.warning("請先選擇模擬時間點"); return; }
     setRunning(true);
-    api.runForecast({ timestamp: ts, pv_factor: pvf }).then((c) => { setCmp(c); setScenario(c.scenario, "whatif", currentNet, `預測 ${ts}`); })
+    api.runForecast({ timestamp: ts, pv_factor: 0 })   // 不計太陽能:與 2023 實測基準一致;PV 建置年份/併網方式待確認
+   .then((c) => { setCmp(c); setScenario(c.scenario, "whatif", currentNet, `預測 ${ts}`); })
       .catch((e) => message.error(String(e.message ?? e))).finally(() => setRunning(false));
   };
 
@@ -296,10 +296,8 @@ export default function Scenario() {
         <DatePicker showTime format="YYYY-MM-DD HH:mm" size="small" style={{ width: "100%", marginBottom: 6 }}
           placeholder="選日期 + 時段" minuteStep={30}
           onChange={(_, ds) => setTs(typeof ds === "string" ? ds : undefined)} />
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-          <span style={{ color: "#888", fontSize: 12, whiteSpace: "nowrap" }}>太陽能出力</span>
-          <Slider style={{ flex: 1, margin: "0 4px" }} min={0} max={1} step={0.05} value={pvf} onChange={setPvf} tooltip={{ formatter: (v) => `×${v}` }} />
-          <span style={{ fontSize: 12, color: "#666", width: 30, textAlign: "right" }}>×{pvf}</span>
+        <div style={{ color: "#999", fontSize: 11.5, lineHeight: 1.5, marginBottom: 6 }}>
+          目前不計太陽能(建置年份與併網方式待確認;之後改依日射量計算)。
         </div>
         <Button type="primary" block loading={running} onClick={runForecast}>預測並模擬</Button>
 

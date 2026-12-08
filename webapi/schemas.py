@@ -468,7 +468,7 @@ class PlanSimulateResult(BaseModel):
 # 模擬時間點:用 XGBoost 預測該時刻各饋線負載後模擬
 class ForecastRequest(BaseModel):
     timestamp: str                        # "YYYY-MM-DD HH:MM"
-    pv_factor: float = 0.8                # 太陽能出力係數(日照強弱)
+    pv_factor: float = 0.0                # 太陽能出力係數 (容量×此值);預設 0 = 不計 PV,與 2023 實測基準一致
 
 
 # ---------- 需量 / 契約容量 (營繕組) ----------

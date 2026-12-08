@@ -113,7 +113,7 @@ def _build_net_at(timestamp: str, pv_factor: float):
         _nb.SYSTEM_LOAD_METHOD, _nb.SYSTEM_LOAD_TIMESTAMP, _nb.SYSTEM_PV_FACTOR = saved
 
 
-def run_forecast(timestamp: str, pv_factor: float = 0.8) -> ScenarioComparison:
+def run_forecast(timestamp: str, pv_factor: float = 0.0) -> ScenarioComparison:
     base = state.get_base()
     base_result = state.get_base_result()
     ck = f"{timestamp}|{pv_factor}"
