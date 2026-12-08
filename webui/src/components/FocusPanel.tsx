@@ -133,9 +133,9 @@ export interface LocalSupply {
   exportKw: number;   // 變壓器逆送 (>0 = 往台電送)
 }
 
-// 供電路徑:電纜/變壓器/VCB 可點 → 切焦點;有微電網時插入匯流母線與本地電源 (點本地電源 → 微電網頁)
-function PathView({ nodes, onPick, local, onOpenMicrogrid }: {
-  nodes: SupplyPathNode[]; onPick: (f: Focus) => void; local?: LocalSupply | null; onOpenMicrogrid?: () => void;
+// 供電路徑:電纜/變壓器/VCB 可點 → 切焦點;有微電網時插入匯流母線與本地電源
+function PathView({ nodes, onPick, local }: {
+  nodes: SupplyPathNode[]; onPick: (f: Focus) => void; local?: LocalSupply | null;
 }) {
   type Row = { t: "node"; n: SupplyPathNode } | { t: "bus" };
   const rows: Row[] = [];
@@ -159,7 +159,7 @@ function PathView({ nodes, onPick, local, onOpenMicrogrid }: {
   return (
     <List size="small" dataSource={rows} renderItem={(r) => {
       if (r.t === "bus") return (
-        <List.Item style={{ ...compact, cursor: onOpenMicrogrid ? "pointer" : undefined, display: "block" }} onClick={onOpenMicrogrid}>
+        <List.Item style={{ ...compact, display: "block" }}>
           <Space size={6}>
             <Tag color="green">母線</Tag>
             <span>{local!.bus}{local!.busKv ? ` ${Math.round(local!.busKv * 1000)}V` : ""}</span>
@@ -306,7 +306,7 @@ export default function FocusPanel({ buildings, trafos, dash, overview, onPickOv
         </div>
         <Divider orientation="left" style={{ margin: "8px 0 4px" }}>供電路徑</Divider>
         <PathView nodes={(bd?.supply_path ?? []).map((n) => n.kind === "transformer" ? { ...n, load_ratio_percent: trRatio(n.id, n.load_ratio_percent ?? null) } : n.kind === "feeder" ? { ...n, load_ratio_percent: fdRatio(n.id, n.load_ratio_percent ?? null) } : n)} onPick={setFocus}
-          local={bd ? localSupplyOf(bd, scenario) : null} onOpenMicrogrid={() => navigate("/microgrid")} />
+          local={bd ? localSupplyOf(bd, scenario) : null} />
         <Button type="primary" ghost size="small" style={{ marginTop: 8 }} onClick={() => navigate("/scenario")}>規劃模擬</Button>
       </>
     );
