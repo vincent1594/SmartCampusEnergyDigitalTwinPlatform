@@ -1,4 +1,4 @@
-import { Button, Divider, Empty, Space, Tag } from "antd";
+import { Button, Empty, Space, Tag } from "antd";
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
@@ -12,47 +12,53 @@ import { loadScale } from "../lib/scenarioScale";
 
 const kindStep: Record<string, string> = { source: "台電進線", vcb: "VCB", feeder: "饋線", transformer: "變壓器", building: "建築" };
 
-// ───────── 焦點詳情共用元件 (字級:標題 18 / 重點數字 20 / 內文 14 / 次要 12) ─────────
+// ───────── 焦點詳情共用元件 ─────────
+// 版面:根節點 .fp 撐滿卡片高度 (卡片 body 為 size container),字級/間距用 index.css 的 --fp-* 變數
+// 隨卡片高度縮放;清單 .fp-list 平均分攤剩餘高度,目標是任何螢幕都滿版、不出現捲動軸。
 // 負載率色 (與地圖圖例一致):綠 <50 正常、黃 50–80 中載、橙 80–100 吃緊、紅 >100 過載
 export function ratioBarColor(r: number | null | undefined): string {
   if (r == null) return "#d9d9d9";
   return r > 100 ? "#f5222d" : r >= 80 ? "#fa8c16" : r >= 50 ? "#faad14" : "#52c41a";
 }
 
+const rowBox = { display: "flex", alignItems: "center", gap: 10, padding: "0 10px", borderRadius: 8, background: "#fafafa", border: "1px solid #f0f0f0", overflow: "hidden" } as const;
+
 function SectionTitle({ children, extra }: { children: ReactNode; extra?: ReactNode }) {
   return (
-    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", fontSize: 14, fontWeight: 600, color: "#333", margin: "18px 0 8px" }}>
-      <span>{children}</span>{extra && <span style={{ fontWeight: 400, fontSize: 12, color: "#aaa" }}>{extra}</span>}
+    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", fontSize: "var(--fp-body)", fontWeight: 600, color: "#333", margin: "var(--fp-sec) 0 var(--fp-gap)" }}>
+      <span>{children}</span>{extra && <span className="fp-secondary" style={{ fontWeight: 400, fontSize: "var(--fp-small)", color: "#aaa" }}>{extra}</span>}
     </div>
   );
 }
 
 /** 卡片標題列:類型標籤 + 大標題 (+ 右側附註),下方可接一行副標。 */
-function Header({ tag, tagColor, title, right, sub, back }: {
-  tag: string; tagColor: string; title: ReactNode; right?: ReactNode; sub?: ReactNode; back?: ReactNode;
+function Header({ tags, title, right, sub, back }: {
+  tags: [string, string][]; title: ReactNode; right?: ReactNode; sub?: ReactNode; back?: ReactNode;
 }) {
   return (
     <div>
-      {back && <div style={{ fontSize: 13, marginBottom: 6 }}>{back}</div>}
+      {back && <div style={{ fontSize: "var(--fp-small)", marginBottom: 4 }}>{back}</div>}
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        <Tag color={tagColor} style={{ margin: 0, fontSize: 12.5, padding: "1px 8px" }}>{tag}</Tag>
-        <b style={{ fontSize: 18, color: "#1f1f1f" }}>{title}</b>
+        {tags.map(([t, c]) => <Tag key={t} color={c} style={{ margin: 0, fontSize: "var(--fp-small)", lineHeight: 1.6, padding: "0 8px" }}>{t}</Tag>)}
+        <b style={{ fontSize: "var(--fp-title)", color: "#1f1f1f", lineHeight: 1.3 }}>{title}</b>
         {right}
       </div>
-      {sub && <div style={{ marginTop: 6, fontSize: 13, color: "#888" }}>{sub}</div>}
+      {sub && <div style={{ marginTop: 4, fontSize: "var(--fp-small)", color: "#888" }}>{sub}</div>}
     </div>
   );
 }
 
-/** 重點數字格 (2–3 格一列)。 */
-function StatGrid({ cells }: { cells: { label: string; value: ReactNode; unit?: string; color?: string }[] }) {
+/** 重點數字格 (一列 2–3 格);grow=true 時格子長高填滿空間 (內容少的畫面用)。 */
+function StatGrid({ cells, grow }: { cells: { label: string; value: ReactNode; unit?: string; color?: string }[]; grow?: boolean }) {
   return (
-    <div style={{ display: "grid", gridTemplateColumns: `repeat(${cells.length}, 1fr)`, gap: 8, marginTop: 14 }}>
+    <div className={grow ? "fp-grow" : undefined} style={{ display: "grid", gridTemplateColumns: `repeat(${cells.length}, 1fr)`, gap: 8, marginTop: "var(--fp-sec)",
+      ...(grow ? { maxHeight: "clamp(70px, 20cqh, 190px)" } : {}) }}>
       {cells.map((c) => (
-        <div key={c.label} style={{ background: "#f7f9fc", border: "1px solid #eef1f5", borderRadius: 8, padding: "10px 12px" }}>
-          <div style={{ fontSize: 12, color: "#8c8c8c" }}>{c.label}</div>
-          <div style={{ marginTop: 2, fontSize: 20, fontWeight: 700, color: c.color ?? "#1f1f1f", lineHeight: 1.3, whiteSpace: "nowrap" }}>
-            {c.value}{c.unit && <span style={{ fontSize: 12, fontWeight: 400, color: "#8c8c8c", marginLeft: 3 }}>{c.unit}</span>}
+        <div key={c.label} style={{ background: "#f7f9fc", border: "1px solid #eef1f5", borderRadius: 8, padding: "clamp(6px, 1.2cqh, 12px) 10px",
+          display: "flex", flexDirection: "column", justifyContent: "center", minWidth: 0 }}>
+          <div style={{ fontSize: "var(--fp-small)", color: "#8c8c8c", whiteSpace: "nowrap" }}>{c.label}</div>
+          <div style={{ fontSize: "var(--fp-num)", fontWeight: 700, color: c.color ?? "#1f1f1f", lineHeight: 1.3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+            {c.value}{c.unit && <span style={{ fontSize: "var(--fp-small)", fontWeight: 400, color: "#8c8c8c", marginLeft: 3 }}>{c.unit}</span>}
           </div>
         </div>
       ))}
@@ -63,27 +69,26 @@ function StatGrid({ cells }: { cells: { label: string; value: ReactNode; unit?: 
 /** 一列 = 名稱 + 規格 + 負載率橫條 + %,可點。 */
 function RatioRow({ name, sub, ratio, onClick }: { name: ReactNode; sub?: ReactNode; ratio: number | null | undefined; onClick?: () => void }) {
   return (
-    <div onClick={onClick} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 90px 44px", alignItems: "center", gap: 10,
-      padding: "9px 10px", marginBottom: 6, borderRadius: 8, background: "#fafafa", border: "1px solid #f0f0f0", cursor: onClick ? "pointer" : undefined }}>
+    <div onClick={onClick} style={{ ...rowBox, display: "grid", gridTemplateColumns: "minmax(0, 1fr) clamp(60px, 26%, 110px) 46px", cursor: onClick ? "pointer" : undefined }}>
       <div style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-        <span style={{ fontSize: 14, color: "#1f1f1f" }}>{name}</span>
-        {sub && <span style={{ fontSize: 12, color: "#999", marginLeft: 6 }}>{sub}</span>}
+        <span style={{ fontSize: "var(--fp-body)", color: "#1f1f1f" }}>{name}</span>
+        {sub && <span className="fp-secondary" style={{ fontSize: "var(--fp-small)", color: "#999", marginLeft: 6 }}>{sub}</span>}
       </div>
       <div style={{ height: 8, borderRadius: 4, background: "#eef0f3", overflow: "hidden" }}>
         <div style={{ width: `${Math.min(100, Math.max(0, ratio ?? 0))}%`, height: "100%", borderRadius: 4, background: ratioBarColor(ratio) }} />
       </div>
-      <div style={{ fontSize: 14, fontWeight: 600, color: "#333", textAlign: "right" }}>{ratio != null ? `${ratio.toFixed(0)}%` : "—"}</div>
+      <div style={{ fontSize: "var(--fp-body)", fontWeight: 600, color: "#333", textAlign: "right" }}>{ratio != null ? `${ratio.toFixed(0)}%` : "—"}</div>
     </div>
   );
 }
 
-/** 標籤 / 值 資訊列 (取代 antd Descriptions,字級較大、行距較寬)。 */
+/** 標籤 / 值 資訊列 (取代 antd Descriptions);列高平均分攤剩餘空間。 */
 function InfoRows({ rows }: { rows: [string, ReactNode][] }) {
   return (
-    <div>
+    <div className="fp-list grow fp-info" style={{ gap: 0 }}>
       {rows.map(([k, v]) => (
-        <div key={k} style={{ display: "flex", gap: 12, padding: "9px 2px", borderBottom: "1px solid #f3f3f3", fontSize: 14 }}>
-          <span style={{ width: 84, flex: "none", color: "#8c8c8c", fontSize: 13 }}>{k}</span>
+        <div key={k} style={{ display: "flex", alignItems: "center", gap: 12, padding: "0 2px", borderBottom: "1px solid #f3f3f3", fontSize: "var(--fp-body)" }}>
+          <span style={{ width: "6.5em", flex: "none", color: "#8c8c8c", fontSize: "var(--fp-small)" }}>{k}</span>
           <span style={{ color: "#1f1f1f", minWidth: 0 }}>{v}</span>
         </div>
       ))}
@@ -92,29 +97,20 @@ function InfoRows({ rows }: { rows: [string, ReactNode][] }) {
 }
 
 function ScenarioButton({ onClick }: { onClick: () => void }) {
-  return <Button type="primary" ghost block style={{ marginTop: 18 }} onClick={onClick}>規劃模擬</Button>;
+  return <Button type="primary" ghost block style={{ marginTop: "var(--fp-sec)", fontSize: "var(--fp-body)", height: "auto", padding: "clamp(4px, 0.8cqh, 8px) 0" }} onClick={onClick}>規劃模擬</Button>;
 }
 
-/** 受電站區塊:北 X (純受電站) 與南 H1 (受電站兼建物) 共用同一種呈現。 */
-function SourceBlock({ letter, dash, showTitle }: { letter: string; dash?: DashboardSummary; showTitle: boolean }) {
+/** 受電站摘要數字 (北 X 卡片用)。 */
+function sourceCells(dash?: DashboardSummary) {
   const side = getNetwork() === "south" ? "南側" : "北側";
-  return (
-    <div>
-      {showTitle
-        ? <Header tag="受電站" tagColor="purple" title={`${letter} 棟`} sub="台電 11.4kV 進線" />
-        : <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <Tag color="purple" style={{ margin: 0, fontSize: 12.5, padding: "1px 8px" }}>受電站</Tag>
-            <span style={{ fontSize: 13, color: "#888" }}>台電 11.4kV 進線</span>
-          </div>}
-      <StatGrid cells={[
-        { label: "VCB 匯集", value: dash?.vcb_count ?? "—", unit: "路" },
-        { label: `${side}供電建築`, value: dash?.substation_count != null ? dash.substation_count + 1 : "—", unit: "棟" },
-        { label: `${side}總負載`, value: dash ? Math.round(dash.total_load_kw).toLocaleString() : "—", unit: "kW" },
-      ]} />
-      <div style={{ marginTop: 10, fontSize: 13, color: "#cf1322" }}>此處停電 → 整個{side}系統停電</div>
-    </div>
-  );
+  return [
+    { label: "VCB 匯集", value: dash?.vcb_count ?? "—", unit: "路" },
+    { label: `${side}供電建築`, value: dash?.substation_count != null ? dash.substation_count + 1 : "—", unit: "棟" },
+    { label: `${side}總負載`, value: dash ? Math.round(dash.total_load_kw).toLocaleString() : "—", unit: "kW" },
+  ];
 }
+
+const outageNote = (text: ReactNode) => <div style={{ marginTop: "var(--fp-gap)", fontSize: "var(--fp-small)", color: "#cf1322" }}>{text}</div>;
 
 /** 全校總覽用:單一電網的建物 + 變壓器 (南、北各一筆)。 */
 export interface NetOverview { net: string; buildings: BuildingSummary[]; trafos: TransformerDetail[] }
@@ -169,8 +165,8 @@ function OverviewSummary({ nets, onPick }: {
   const maxZone = topZones[0]?.load || 1;
 
   return (
-    <div>
-      <Header tag="全校" tagColor="blue" title="校園供電總覽"
+    <div className="fp">
+      <Header tags={[["全校", "blue"]]} title="校園供電總覽"
         right={scenario && scenarioKind === "whatif" ? <Tag color="orange" style={{ margin: 0 }}>模擬情境</Tag> : undefined}
         sub={nets.length > 1 ? "北電錶 + 南電錶合計 · 點地圖或清單看細節" : "點地圖或清單看細節"} />
       <StatGrid cells={[
@@ -180,25 +176,28 @@ function OverviewSummary({ nets, onPick }: {
       ]} />
 
       <SectionTitle extra="點擊看細節">負載率最高變壓器</SectionTitle>
-      {topTrafos.map(({ net, t }) => (
-        <RatioRow key={`${net}:${t.id}`} ratio={effR(net, t)} onClick={() => onPick(net, { kind: "transformer", id: t.id, label: t.name })}
-          name={<>{nets.length > 1 && <span style={{ color: "#999", fontSize: 12.5 }}>{netLabel(net)} · </span>}{t.name}</>} sub={`${t.capacity_kva} kVA`} />
-      ))}
+      <div className="fp-list grow">
+        {topTrafos.map(({ net, t }) => (
+          <RatioRow key={`${net}:${t.id}`} ratio={effR(net, t)} onClick={() => onPick(net, { kind: "transformer", id: t.id, label: t.name })}
+            name={<>{nets.length > 1 && <span style={{ color: "#999", fontSize: "var(--fp-small)" }}>{netLabel(net)} · </span>}{t.name}</>} sub={`${t.capacity_kva} kVA`} />
+        ))}
+      </div>
 
       <SectionTitle extra="點擊看細節">用電最高建築</SectionTitle>
-      {topZones.map((z) => (
-        <div key={z.letter} onClick={() => onPick(z.net, { kind: "building", id: z.repId, label: `${z.letter}棟` })}
-          style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 90px 64px", alignItems: "center", gap: 10,
-            padding: "9px 10px", marginBottom: 6, borderRadius: 8, background: "#fafafa", border: "1px solid #f0f0f0", cursor: "pointer" }}>
-          <div style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 14 }}>
-            <b>{z.letter}</b> <span style={{ color: "#555" }}>{z.name}</span>
+      <div className="fp-list grow">
+        {topZones.map((z) => (
+          <div key={z.letter} onClick={() => onPick(z.net, { kind: "building", id: z.repId, label: `${z.letter}棟` })}
+            style={{ ...rowBox, display: "grid", gridTemplateColumns: "minmax(0, 1fr) clamp(60px, 26%, 110px) 64px", cursor: "pointer" }}>
+            <div style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "var(--fp-body)" }}>
+              <b>{z.letter}</b> <span style={{ color: "#555" }}>{z.name}</span>
+            </div>
+            <div style={{ height: 8, borderRadius: 4, background: "#eef0f3", overflow: "hidden" }}>
+              <div style={{ width: `${(z.load / maxZone) * 100}%`, height: "100%", borderRadius: 4, background: "#1677ff" }} />
+            </div>
+            <div style={{ fontSize: "var(--fp-body)", fontWeight: 600, color: "#333", textAlign: "right" }}>{Math.round(z.load)} kW</div>
           </div>
-          <div style={{ height: 8, borderRadius: 4, background: "#eef0f3", overflow: "hidden" }}>
-            <div style={{ width: `${(z.load / maxZone) * 100}%`, height: "100%", borderRadius: 4, background: "#1677ff" }} />
-          </div>
-          <div style={{ fontSize: 14, fontWeight: 600, color: "#333", textAlign: "right" }}>{Math.round(z.load)} kW</div>
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   );
 }
@@ -256,11 +255,12 @@ function PathView({ nodes, onPick, local }: {
   };
   const dot = (color: string) => <span style={{ width: 12, height: 12, borderRadius: "50%", border: `3px solid ${color}`, background: "#fff", flex: "none", zIndex: 1 }} />;
   const KIND_COLOR: Record<string, string> = { source: "#722ed1", vcb: "#13c2c2", feeder: "#2f54eb", transformer: "#9254de", building: "#1677ff" };
+  // 每一步 flex 平均撐開 → 路徑填滿剩餘高度;左側連線跟著拉長
   return (
-    <div style={{ position: "relative" }}>
+    <div className="fp-grow" style={{ display: "flex", flexDirection: "column" }}>
       {rows.map((r, i) => {
         const last = i === rows.length - 1;
-        // 左側時間軸:圓點 + 向下連線
+        const step = { display: "flex", gap: 12, flex: last ? "0 0 auto" : "1 1 auto", minHeight: 0 } as const;
         const rail = (color: string) => (
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: 14, flex: "none", paddingTop: 4 }}>
             {dot(color)}
@@ -268,12 +268,12 @@ function PathView({ nodes, onPick, local }: {
           </div>
         );
         if (r.t === "bus") return (
-          <div key="bus" style={{ display: "flex", gap: 12 }}>
+          <div key="bus" style={step}>
             {rail("#52c41a")}
-            <div style={{ paddingBottom: 10, minWidth: 0 }}>
-              <div style={{ fontSize: 12, color: "#8c8c8c" }}>低壓母線 + 本地電源</div>
-              <div style={{ fontSize: 14, color: "#1f1f1f" }}>{local!.bus}{local!.busKv ? ` ${Math.round(local!.busKv * 1000)}V` : ""}</div>
-              <div style={{ fontSize: 12.5, marginTop: 2, color: "#666" }}>
+            <div style={{ paddingBottom: 6, minWidth: 0 }}>
+              <div style={{ fontSize: "var(--fp-small)", color: "#8c8c8c" }}>低壓母線 + 本地電源</div>
+              <div style={{ fontSize: "var(--fp-body)", color: "#1f1f1f" }}>{local!.bus}{local!.busKv ? ` ${Math.round(local!.busKv * 1000)}V` : ""}</div>
+              <div style={{ fontSize: "var(--fp-small)", color: "#666" }}>
                 {(["pv", "ess", "gen"] as const).map((k) => kindSummary(k)).filter(Boolean).map((s, j) => (
                   <span key={j} style={{ marginRight: 10, whiteSpace: "nowrap" }}>
                     {s!.icon} {s!.size} <span style={{ color: s!.live ? "#389e0d" : "#999" }}>{s!.state}</span>
@@ -291,16 +291,16 @@ function PathView({ nodes, onPick, local }: {
           ? `${n.capacity_kva ?? "?"} kVA · 負載率 ${n.load_ratio_percent?.toFixed(0) ?? "?"}%`
           : "";
         return (
-          <div key={`${n.kind}:${n.id}`} style={{ display: "flex", gap: 12, cursor: clickable ? "pointer" : undefined }}
+          <div key={`${n.kind}:${n.id}`} style={{ ...step, cursor: clickable ? "pointer" : undefined }}
             onClick={clickable ? () => onPick({ kind: n.kind as Focus["kind"], id: n.id, label: n.name }) : undefined}>
             {rail(KIND_COLOR[n.kind] ?? "#bfbfbf")}
-            <div style={{ paddingBottom: last ? 0 : 10, minWidth: 0 }}>
-              <div style={{ fontSize: 12, color: "#8c8c8c" }}>{kindStep[n.kind]}</div>
-              <div style={{ fontSize: 14, color: clickable ? "#1677ff" : "#1f1f1f" }}>
+            <div style={{ paddingBottom: last ? 0 : 6, minWidth: 0 }}>
+              <div style={{ fontSize: "var(--fp-small)", color: "#8c8c8c", lineHeight: 1.4 }}>{kindStep[n.kind]}</div>
+              <div style={{ fontSize: "var(--fp-body)", color: clickable ? "#1677ff" : "#1f1f1f", lineHeight: 1.4 }}>
                 {n.name}
                 {n.kind === "transformer" && local && local.exportKw > 0.5 && <Tag color="orange" style={{ marginLeft: 6 }}>逆送 {local.exportKw.toFixed(1)} kW</Tag>}
               </div>
-              {extra && <div style={{ fontSize: 12, color: "#999", marginTop: 1 }}>{extra}</div>}
+              {extra && <div className="fp-secondary" style={{ fontSize: "var(--fp-small)", color: "#999", lineHeight: 1.4 }}>{extra}</div>}
             </div>
           </div>
         );
@@ -356,6 +356,7 @@ export default function FocusPanel({ buildings, trafos, dash, overview, onPickOv
   // ---- 受電站(依當前系統:北 X / 南 H1)----
   if (focus.kind === "source") {
     const sl = SOURCE_LETTER_BY_NET[getNetwork()] ?? "X";
+    const side = getNetwork() === "south" ? "南側" : "北側";
     // 各 VCB 供電棟數與負載 (由建物 → 變壓器 → VCB 彙整)
     const vcbRows = [...trafos.reduce((m, t) => {
       if (!t.vcb_id) return m;
@@ -366,17 +367,27 @@ export default function FocusPanel({ buildings, trafos, dash, overview, onPickOv
     }, new Map<string, { id: string; name: string; letters: Set<string>; kw: number }>()).values()]
       .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
     return (
-      <>
-        <SourceBlock letter={sl} dash={dash} showTitle />
+      <div className="fp">
+        <Header tags={[["受電站", "purple"]]} title={`${sl} 棟`} sub="台電 11.4kV 進線" />
+        <StatGrid cells={sourceCells(dash)} />
+        {outageNote(<>此處停電 → 整個{side}系統停電</>)}
         <SectionTitle extra="點擊看該 VCB">各 VCB 供電</SectionTitle>
-        {vcbRows.map((v) => (
-          <div key={v.id} onClick={() => setFocus({ kind: "vcb", id: v.id, label: v.name })}
-            style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 14, padding: "9px 10px", marginBottom: 6, borderRadius: 8, background: "#fafafa", border: "1px solid #f0f0f0", cursor: "pointer" }}>
-            <span style={{ color: "#1f1f1f", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{v.name}</span>
-            <span style={{ color: "#8c8c8c", whiteSpace: "nowrap", fontSize: 13 }}>{v.letters.size} 棟 · <b style={{ color: "#333" }}>{Math.round(v.kw)}</b> kW</span>
-          </div>
-        ))}
-      </>
+        {/* VCB 多 (北 11 路) → 兩欄方塊,平均撐滿剩餘高度 */}
+        <div className="fp-grid2">
+          {vcbRows.map((v) => {
+            const [code, ...rest] = v.name.split(" · ");
+            return (
+              <div key={v.id} onClick={() => setFocus({ kind: "vcb", id: v.id, label: v.name })}
+                style={{ ...rowBox, flexDirection: "column", alignItems: "flex-start", justifyContent: "center", gap: 2, cursor: "pointer", padding: "0 10px" }}>
+                <div style={{ fontSize: "var(--fp-body)", color: "#1f1f1f", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>
+                  <b>{code}</b>{rest.length > 0 && <span className="fp-secondary" style={{ color: "#888", fontSize: "var(--fp-small)" }}> · {rest.join(" · ")}</span>}
+                </div>
+                <div style={{ fontSize: "var(--fp-small)", color: "#8c8c8c", whiteSpace: "nowrap" }}>{v.letters.size} 棟 · <b style={{ color: "#333" }}>{Math.round(v.kw)}</b> kW</div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
     );
   }
 
@@ -395,33 +406,34 @@ export default function FocusPanel({ buildings, trafos, dash, overview, onPickOv
     const totalKva = zoneTrafos.reduce((s, t) => s + (t.capacity_kva ?? 0), 0);
     const vcbName = zoneTrafos[0]?.vcb_name ?? "—";
     const fullName = (zoneBuildings[0]?.name ?? "").replace(/\s*\(.*\)/, "");
-    // 此棟是否即為該系統受電站(南 H1 兼宿舍 / 北 X)→ 卡片同時標明受電站身分與資訊
+    // 此棟即為該系統受電站 (南 H1 兼宿舍) → 受電站身分併入標題 + 一行摘要,不另開區塊 (維持一頁放完)
     const isSource = letter === (SOURCE_LETTER_BY_NET[getNetwork()] ?? "");
+    const side = getNetwork() === "south" ? "南側" : "北側";
     return (
-      <>
-        {isSource && (
-          <>
-            <SourceBlock letter={letter} dash={dash} showTitle={false} />
-            <Divider style={{ margin: "16px 0" }} />
-          </>
-        )}
-        <Header tag="建築" tagColor="blue" title={<>{letter} 棟{fullName && <span style={{ fontWeight: 500 }}> · {fullName}</span>}</>}
-          sub={<>供電來自 {vcbName}</>} />
+      <div className="fp">
+        <Header tags={isSource ? [["受電站", "purple"], ["建築", "blue"]] : [["建築", "blue"]]}
+          title={<>{letter} 棟{fullName && <span style={{ fontWeight: 500 }}> · {fullName}</span>}</>}
+          sub={isSource
+            ? <>台電 11.4kV 進線 · {dash?.vcb_count ?? "—"} 路 VCB 匯集 · {side} {dash?.substation_count != null ? dash.substation_count + 1 : "—"} 棟 / {dash ? Math.round(dash.total_load_kw).toLocaleString() : "—"} kW</>
+            : <>供電來自 {vcbName}</>} />
+        {isSource && outageNote(<>此處停電 → 整個{side}系統停電</>)}
         <StatGrid cells={[
           { label: "區域負載", value: Math.round(totalLoad).toLocaleString(), unit: "kW" },
           { label: "最高負載率", value: maxRatio.toFixed(0), unit: "%", color: maxRatio >= 80 ? ratioBarColor(maxRatio) : undefined },
-          { label: "變壓器", value: zoneTrafos.length, unit: `台 / ${totalKva.toLocaleString()} kVA` },
+          { label: "變壓器總容量", value: totalKva.toLocaleString(), unit: "kVA" },
         ]} />
-        <SectionTitle extra="點擊看細節">變壓器</SectionTitle>
-        {zoneTrafos.map((t) => (
-          <RatioRow key={t.id} name={t.name} sub={`${t.capacity_kva} kVA`} ratio={trRatio(t.id, t.load_ratio_percent)}
-            onClick={() => setFocus({ kind: "transformer", id: t.id, label: t.name })} />
-        ))}
+        <SectionTitle extra="點擊看細節">變壓器 {zoneTrafos.length} 台</SectionTitle>
+        <div className="fp-list">
+          {zoneTrafos.map((t) => (
+            <RatioRow key={t.id} name={t.name} sub={`${t.capacity_kva} kVA`} ratio={trRatio(t.id, t.load_ratio_percent)}
+              onClick={() => setFocus({ kind: "transformer", id: t.id, label: t.name })} />
+          ))}
+        </div>
         <SectionTitle>供電路徑</SectionTitle>
         <PathView nodes={(bd?.supply_path ?? []).map((n) => n.kind === "transformer" ? { ...n, load_ratio_percent: trRatio(n.id, n.load_ratio_percent ?? null) } : n.kind === "feeder" ? { ...n, load_ratio_percent: fdRatio(n.id, n.load_ratio_percent ?? null) } : n)} onPick={setFocus}
           local={bd ? localSupplyOf(bd, scenario) : null} />
         <ScenarioButton onClick={() => navigate("/scenario")} />
-      </>
+      </div>
     );
   }
 
@@ -430,19 +442,19 @@ export default function FocusPanel({ buildings, trafos, dash, overview, onPickOv
     const letter = letterOfTrafo(tr.name);
     const r = trRatio(tr.id, tr.load_ratio_percent);
     return (
-      <>
-        <Header tag="變壓器" tagColor="purple" title={tr.name} sub={`${tr.trafo_type}式 · ${tr.vcb_name}`}
+      <div className="fp">
+        <Header tags={[["變壓器", "purple"]]} title={tr.name} sub={`${tr.trafo_type}式 · ${tr.vcb_name}`}
           back={letter ? <a onClick={() => setFocus({ kind: "building", id: buildings.find((b) => buildingLetter(b.id) === letter)!.id, label: `${letter}棟` })}>← 回 {letter} 棟</a> : undefined}
           right={(r ?? 0) > 100 ? <Tag color="red" style={{ margin: 0 }}>過載</Tag> : <Tag color="green" style={{ margin: 0 }}>正常</Tag>} />
-        <StatGrid cells={[
+        <StatGrid grow cells={[
           { label: "容量", value: tr.capacity_kva.toLocaleString(), unit: "kVA" },
           { label: "負載率", value: r != null ? r.toFixed(1) : "—", unit: "%", color: (r ?? 0) >= 80 ? ratioBarColor(r) : undefined },
           { label: "連接負載", value: effTrLoad(tr).toFixed(0), unit: "kW" },
         ]} />
         <SectionTitle>規格與連接</SectionTitle>
         <InfoRows rows={[
-          ["一次側額定", <>11.4 kV <span style={{ color: "#999", fontSize: 12 }}>(允許 {rangeKV(11.4)} kV)</span></>],
-          ["二次側額定", <>{lvLabel(tr.lv_kv)} <span style={{ color: "#999", fontSize: 12 }}>(允許 {lvRangeLabel(tr.lv_kv)})</span></>],
+          ["一次側額定", <>11.4 kV <span className="fp-secondary" style={{ color: "#999", fontSize: "var(--fp-small)" }}>(允許 {rangeKV(11.4)} kV)</span></>],
+          ["二次側額定", <>{lvLabel(tr.lv_kv)} <span className="fp-secondary" style={{ color: "#999", fontSize: "var(--fp-small)" }}>(允許 {lvRangeLabel(tr.lv_kv)})</span></>],
           ["所屬饋線", tr.feeder_id ? <a onClick={() => setFocus({ kind: "feeder", id: tr.feeder_id!, label: tr.feeder_name ?? tr.feeder_id! })}>{tr.feeder_name}</a> : <Tag>開關耦合</Tag>],
           ["所屬 VCB", tr.vcb_name],
           ["連接負載點", `${tr.connected_building_count} 個`],
@@ -462,7 +474,7 @@ export default function FocusPanel({ buildings, trafos, dash, overview, onPickOv
           )] as [string, ReactNode]] : []),
         ]} />
         <ScenarioButton onClick={() => navigate("/scenario")} />
-      </>
+      </div>
     );
   }
 
@@ -470,10 +482,10 @@ export default function FocusPanel({ buildings, trafos, dash, overview, onPickOv
   if (focus.kind === "feeder" && fd) {
     const r = fdRatio(fd.id, fd.load_ratio_percent);
     return (
-      <>
-        <Header tag="饋線/電纜" tagColor="geekblue" title={fd.name} sub={fd.vcb_name}
+      <div className="fp">
+        <Header tags={[["饋線/電纜", "geekblue"]]} title={fd.name} sub={fd.vcb_name}
           right={(r ?? 0) > 100 ? <Tag color="red" style={{ margin: 0 }}>過載</Tag> : <Tag color="green" style={{ margin: 0 }}>正常</Tag>} />
-        <StatGrid cells={[
+        <StatGrid grow cells={[
           { label: "負載率", value: r != null ? r.toFixed(1) : "—", unit: "%", color: (r ?? 0) >= 80 ? ratioBarColor(r) : undefined },
           { label: "長度", value: fd.length_m.toFixed(0), unit: "m" },
           { label: "線徑", value: fd.cross_section_mm2 ?? "—", unit: "mm²" },
@@ -485,7 +497,7 @@ export default function FocusPanel({ buildings, trafos, dash, overview, onPickOv
           ["供電建築", `${fd.connected_building_count} 棟`],
           ["合計負載", `${(fd.total_connected_load_kw * (scenario ? loadScale(sFeeder.get(fd.id), fd.load_ratio_percent) : 1)).toFixed(1)} kW`],
         ]} />
-      </>
+      </div>
     );
   }
 
@@ -497,20 +509,22 @@ export default function FocusPanel({ buildings, trafos, dash, overview, onPickOv
     const vcbTrafos = trafos.filter((t) => t.vcb_id === vcb.id);
     const vcbLoad = scenario ? vcbTrafos.reduce((s, t) => s + effTrLoad(t), 0) : vcb.total_connected_load_kw;
     return (
-      <>
-        <Header tag="VCB" tagColor="cyan" title={vcb.name} sub={`${vcb.feeder_count} 條饋線`} />
-        <StatGrid cells={[
+      <div className="fp">
+        <Header tags={[["VCB", "cyan"]]} title={vcb.name} sub={`${vcb.feeder_count} 條饋線`} />
+        <StatGrid grow={vcbTrafos.length <= 3} cells={[
           { label: "供電建築", value: affected.size, unit: "棟" },
           { label: "變壓器", value: vcb.transformer_count, unit: "台" },
           { label: "合計負載", value: vcbLoad.toFixed(0), unit: "kW" },
         ]} />
-        <div style={{ marginTop: 10, fontSize: 13, color: "#cf1322" }}>此 VCB 跳脫 → {[...affected].sort().join("、")} 共 {affected.size} 棟停電(地圖紅標)</div>
-        <SectionTitle extra="點擊看細節">變壓器</SectionTitle>
-        {vcbTrafos.map((t) => (
-          <RatioRow key={t.id} name={t.name} sub={`${t.capacity_kva} kVA`} ratio={trRatio(t.id, t.load_ratio_percent)}
-            onClick={() => setFocus({ kind: "transformer", id: t.id, label: t.name })} />
-        ))}
-      </>
+        {outageNote(<>此 VCB 跳脫 → {[...affected].sort().join("、")} 共 {affected.size} 棟停電(地圖紅標)</>)}
+        <SectionTitle extra="點擊看細節">變壓器 {vcbTrafos.length} 台</SectionTitle>
+        <div className={`fp-list${vcbTrafos.length > 3 ? " grow" : ""}`}>
+          {vcbTrafos.map((t) => (
+            <RatioRow key={t.id} name={t.name} sub={`${t.capacity_kva} kVA`} ratio={trRatio(t.id, t.load_ratio_percent)}
+              onClick={() => setFocus({ kind: "transformer", id: t.id, label: t.name })} />
+          ))}
+        </div>
+      </div>
     );
   }
 

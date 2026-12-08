@@ -454,7 +454,7 @@ export default function MapExplorer() {
       </div>
 
       {/* 右:焦點面板 */}
-      <Card data-focus-keep size="small" title={<span className="cmd-accentbar">焦點詳情</span>} style={{ height: "100%", overflow: "hidden", borderRadius: 12, border: "1px solid #eef1f5", boxShadow: "0 1px 4px rgba(20,40,80,.05)" }} styles={{ body: { overflow: "auto", height: "calc(100% - 39px)" } }}>
+      <Card data-focus-keep size="small" title={<span className="cmd-accentbar">焦點詳情</span>} style={{ height: "100%", overflow: "hidden", borderRadius: 12, border: "1px solid #eef1f5", boxShadow: "0 1px 4px rgba(20,40,80,.05)" }} styles={{ body: { overflow: "auto", height: "calc(100% - 39px)", containerType: "size" } }}>
         <FocusPanel buildings={buildings} trafos={trafos} dash={dash} overview={overview} onPickOverview={pickOverview} />
       </Card>
       </div>
