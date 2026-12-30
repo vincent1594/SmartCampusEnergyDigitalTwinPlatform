@@ -49,7 +49,6 @@ SmartCampusEnergyDigitalTwinPlatform/
 │   └── src/  (pages/ components/ api/ auth/ focus/ scenario/ theme/ lib/)
 │
 ├── tools/build_dataset.py     # 原始 EMS Excel → 精簡資料檔 dataset/*.csv (Excel 不進 git)
-├── tools/build_forecast_day.py  # 重建前端日曲線靜態檔 webui/public/forecast-day.json
 ├── config/assumptions.toml  # ⚙️ 平台參數與假設值 (電價/契約/EUI 基準/汰換/短路/排碳係數),前後端共用唯一一份
 ├── tests/test_smoke.py        # 🧪 CI 測試:API 煙霧測試 + 潮流回歸 (不進部署映像)
 ├── .github/workflows/ci.yml   # GitHub Actions CI 設定
@@ -224,7 +223,6 @@ Q_i = P_i × tan(arccos(pf_i))                         ← pf 為各台運轉功
 |------|------|
 | 重訓 XGBoost | `python -m networks.north.analysis.xgb_forecast` |
 | 更新 EMS 資料 | Excel 放進 `networks/<north\|south>/dataset/` → `python tools/build_dataset.py` → 提交 `dataset/*.csv` |
-| 重建日曲線靜態檔 | `python -m tools.build_forecast_day`(改模型/負載/拓撲後必跑;`--check` 只檢查) |
 | 改情境/負載目標 | 編輯 `networks/<north\|south>/data/parameters.py` 的 `SCENARIOS` |
 | 改電壓規範 | 改 `VOLTAGE_LIMIT_MIN/MAX` |
 | 改變壓器損耗 | 改 `TRANSFORMER_LOSS_TABLE` |

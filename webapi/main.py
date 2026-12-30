@@ -7,6 +7,7 @@ from functools import lru_cache
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from webapi import auth, state
 from webapi.config import FRONTEND_ORIGINS
@@ -64,6 +65,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.add_middleware(GZipMiddleware, minimum_size=2000)   # 日曲線 24h 快照約 0.5 MB,壓縮後再傳
 
 app.include_router(auth.router)
 app.include_router(dashboard.router)

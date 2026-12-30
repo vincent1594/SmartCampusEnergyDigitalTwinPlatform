@@ -33,7 +33,6 @@ import type {
   TreeTarget,
   VcbDetail,
   VisitStats, MeterReport, NorthMeterReport, N1Report, ShortCircuitParams, ShortCircuitReport, DayOption, DayOptions } from "./types";
-import { asset } from "../lib/asset";
 import { clearSession, getSession, type Session } from "../auth/session";
 // 開發時用相對路徑 → 由 Vite proxy 轉到本機後端 (127.0.0.1:8126)。
 // 正式版讀 VITE_API_BASE_URL:Render(.env.production)= Render 後端;
@@ -123,17 +122,10 @@ export const api = {
   powerflow: () => get<PowerFlowResult>(napi("/powerflow")),
   runScenario: (req: ScenarioRequest) => post<ScenarioComparison>(napi("/scenario/run"), req),
   planSimulate: (req: PlanSimulateRequest) => post<PlanSimulateResult>(napi("/scenario/plan-simulate"), req),
-  // 日曲線 24h 快照:未指定日期 = 尖峰日 (北網有預算好的靜態檔,瞬間);指定日期或其餘網走 API
+  // 日曲線 24h 快照:未指定日期 = 尖峰日 (後端啟動時已預先算好)
   forecastDay: async (date?: string): Promise<{ date: string; peak_hour: number; base_hour?: number | null; snapshots: PowerFlowResult[] }> => {
     type FD = { date: string; peak_hour: number; base_hour?: number | null; snapshots: PowerFlowResult[] };
     if (date) return get<FD>(napi(`/scenario/forecast-day?date=${encodeURIComponent(date)}`));
-    if (currentNetwork === "north") {
-      try {
-        // no-store:強制跳過瀏覽器快取,避免沿用舊版靜態檔(否則日曲線母線潮流吃到無 bus_flows 的舊資料)
-        const r = await fetch(asset("forecast-day.json"), { cache: "no-store" });
-        if (r.ok) return (await r.json()) as FD;
-      } catch { /* 靜態檔讀取失敗 → 退回 API */ }
-    }
     return get<FD>(napi("/scenario/forecast-day"));
   },
   forecastDayDates: () => get<DayOptions>(napi("/scenario/forecast-day/dates")),
@@ -142,15 +134,9 @@ export const api = {
   measurementQuality: () => get<Record<string, MeasurementQuality>>("/api/measurements/quality"),
   campusDayCurve: () => get<{ default: string; days: DayOption[]; networks: string[] }>("/api/campus/day-curve"),
   forecastDayDatesOf: (net: string) => get<DayOptions>(`/api/${net}/scenario/forecast-day/dates`),
-  // 指定電網某日 24h 快照 (全校雙曲線用);北網且為靜態檔那天 → 用靜態檔 (瞬間)
+  // 指定電網某日 24h 快照 (全校雙曲線用)
   forecastDayOf: async (net: string, date: string): Promise<{ date: string; peak_hour: number; base_hour?: number | null; snapshots: PowerFlowResult[] }> => {
     type FD = { date: string; peak_hour: number; base_hour?: number | null; snapshots: PowerFlowResult[] };
-    if (net === "north") {
-      try {
-        const r = await fetch(asset("forecast-day.json"), { cache: "no-store" });
-        if (r.ok) { const j = (await r.json()) as FD; if (j.date === date) return j; }
-      } catch { /* 退回 API */ }
-    }
     return get<FD>(`/api/${net}/scenario/forecast-day?date=${encodeURIComponent(date)}`);
   },
   demand: (contractKw?: number, rate?: number) => {
