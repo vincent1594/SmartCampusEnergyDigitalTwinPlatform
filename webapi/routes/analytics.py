@@ -5,9 +5,10 @@ GET  /api/visit/stats   取目前統計(今日/累計 人數與次數 + 近 14 �
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
+from webapi.auth import require_admin
 from webapi.schemas import RecentVisit, VisitStats
 from webapi.services import analytics_service
 
@@ -36,7 +37,7 @@ def get_stats() -> VisitStats:
     return analytics_service.get_stats()
 
 
-# 最近訪客(含 IP,個資)—— 前端僅在登入後才呼叫/顯示
-@router.get("/recent", response_model=list[RecentVisit])
+# 最近訪客(含 IP,個資)—— 僅管理者
+@router.get("/recent", response_model=list[RecentVisit], dependencies=[Depends(require_admin)])
 def get_recent(limit: int = 30) -> list[RecentVisit]:
     return analytics_service.get_recent(limit)

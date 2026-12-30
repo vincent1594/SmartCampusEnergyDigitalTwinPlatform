@@ -29,7 +29,10 @@ def main() -> int:
     check_only = "--check" in sys.argv[1:]
 
     from fastapi.testclient import TestClient
+    from webapi.auth import require_user
     from webapi.main import app
+
+    app.dependency_overrides[require_user] = lambda: "admin"   # 本機程序內呼叫,不需登入
 
     with TestClient(app) as client:
         r = client.get(ENDPOINT)

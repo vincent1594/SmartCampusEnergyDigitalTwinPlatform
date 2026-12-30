@@ -44,13 +44,14 @@ export default function WarRoomIntro({ onEnter, showEnter = true }: { onEnter: (
   useEffect(() => { const im = new Image(); im.src = MAP_IMAGE; imgRef.current = im; }, []);
   // 兩網資料各自獨立抓取、互不阻塞:某網不可用(如南電網開發中)時該受電站不入鏡,其餘照常。
   useEffect(() => {
+    if (!showEnter) return;   // 未登入時後端不給電網資料,只播背景
     INTRO_NETS.forEach(async (net) => {
       try {
         const [pf, buildings, trafos, vcbs] = await Promise.all([api.powerflowOf(net), api.buildingsOf(net), api.transformersOf(net), api.vcbsOf(net)]);
         setData((d) => ({ ...d, [net]: { pf, buildings, trafos, vcbCount: vcbs.length } }));
       } catch { /* 該網資料不可用 → 略過,不入鏡 */ }
     });
-  }, []);
+  }, [showEnter]);
 
   const scene = useMemo(() => {
     const sources: SourceV[] = [];
@@ -365,7 +366,8 @@ export default function WarRoomIntro({ onEnter, showEnter = true }: { onEnter: (
         // 不畫任何襯底/底框 → 純靠文字自身光暈浮現,與場景的電弧/光環同為「發光體」,不像疊在上面的 UI。
 
         // ① 狀態列 + 能量條
-        if (e >= SURGE) {
+        const live = sceneRef.current.sources.length > 0;   // 未登入 / 尚無資料時不畫讀數
+        if (live && e >= SURGE) {
           const label = e < SURGE + 0.5 ? "◆ 併網送電 · GRID ONLINE" : pct >= 1 ? "● ALL SYSTEMS NOMINAL · 全線帶電" : "SYSTEM ENERGIZING · 送電中";
           ctx.fillStyle = pct >= 1 ? "#5ef0a0" : e < SURGE + 0.5 ? "#ffd27a" : "#9bd2ff"; ctx.font = `bold 15px ${MONO}`; ctx.textAlign = "center";
           ctx.shadowBlur = 13; ctx.shadowColor = pct >= 1 ? "rgba(74,224,138,.55)" : "rgba(127,208,255,.45)";
@@ -399,7 +401,7 @@ export default function WarRoomIntro({ onEnter, showEnter = true }: { onEnter: (
 
         // ⑤ 遙測讀數:逐列「開機」浮現(由下微滑入)+ 左側 accent tick + 虛線導引 + value 微光
         ctx.font = `12px ${MONO}`;
-        rows.forEach((r, i) => {
+        if (live) rows.forEach((r, i) => {
           const yy = ty + i * 23;
           const rowIn = Math.max(0, Math.min(1, (e - (0.55 + i * 0.16)) / 0.45));
           if (rowIn <= 0) return;

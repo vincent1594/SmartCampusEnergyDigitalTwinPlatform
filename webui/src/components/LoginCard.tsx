@@ -10,12 +10,18 @@ export default function LoginCard({ onSuccess }: { onSuccess: () => void }) {
   const [acc, setAcc] = useState("");
   const [pwd, setPwd] = useState("");
 
-  const submit = () => {
-    if (login(acc, pwd)) {
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    if (busy || !acc.trim() || !pwd) return;
+    setBusy(true);
+    try {
+      await login(acc, pwd);
       message.success("登入成功,進入系統…");
       onSuccess();   // 登入即放行(接開場運鏡進場),免等進入鈕的動畫延遲
-    } else {
-      message.error("帳號或密碼錯誤");
+    } catch (e) {
+      message.error(e instanceof TypeError ? "連不到伺服器,請稍後再試" : (e as Error).message);
+      setBusy(false);
     }
   };
 
@@ -31,10 +37,9 @@ export default function LoginCard({ onSuccess }: { onSuccess: () => void }) {
           onChange={(e) => setAcc(e.target.value)} style={{ marginBottom: 10 }} autoFocus />
         <Input.Password size="large" placeholder="密碼" prefix={<LockOutlined />} value={pwd}
           onChange={(e) => setPwd(e.target.value)} onPressEnter={submit} style={{ marginBottom: 18 }} />
-        <Button type="primary" size="large" block onClick={submit}>登入</Button>
+        <Button type="primary" size="large" block loading={busy} onClick={submit}>登入</Button>
 
         <div style={{ fontSize: 10.5, color: "#5f74a0", marginTop: 16, lineHeight: 1.7, textAlign: "center" }}>
-          展示用前端驗證,非真實安全。<br />
           管理者 <b style={{ color: "#8fa6d8" }}>admin</b>　·　總務處 <b style={{ color: "#8fa6d8" }}>ga</b>
         </div>
       </div>

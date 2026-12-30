@@ -1,3 +1,7 @@
+# 機密:只由 compose 以環境變數傳入,不可烤進映像
+.env
+.env.*
+
 # 後端 image 不需要前端原始碼(web service 有自己的 build context)
 webui/
 
