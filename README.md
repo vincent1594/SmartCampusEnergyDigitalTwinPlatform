@@ -49,7 +49,6 @@ SmartCampusEnergyDigitalTwinPlatform/
 │   └── src/  (pages/ components/ api/ auth/ focus/ scenario/ theme/ lib/)
 │
 ├── tools/build_dataset.py     # 原始 EMS Excel → 精簡資料檔 dataset/*.csv (Excel 不進 git)
-├── tools/build_forecast_day.py  # 重建前端日曲線靜態檔 webui/public/forecast-day.json
 ├── config/assumptions.toml  # ⚙️ 平台參數與假設值 (電價/契約/EUI 基準/汰換/短路/排碳係數),前後端共用唯一一份
 ├── tests/test_smoke.py        # 🧪 CI 測試:API 煙霧測試 + 潮流回歸 (不進部署映像)
 ├── .github/workflows/ci.yml   # GitHub Actions CI 設定
@@ -224,7 +223,6 @@ Q_i = P_i × tan(arccos(pf_i))                         ← pf 為各台運轉功
 |------|------|
 | 重訓 XGBoost | `python -m networks.north.analysis.xgb_forecast` |
 | 更新 EMS 資料 | Excel 放進 `networks/<north\|south>/dataset/` → `python tools/build_dataset.py` → 提交 `dataset/*.csv` |
-| 重建日曲線靜態檔 | `python -m tools.build_forecast_day`(改模型/負載/拓撲後必跑;`--check` 只檢查) |
 | 改情境/負載目標 | 編輯 `networks/<north\|south>/data/parameters.py` 的 `SCENARIOS` |
 | 改電壓規範 | 改 `VOLTAGE_LIMIT_MIN/MAX` |
 | 改變壓器損耗 | 改 `TRANSFORMER_LOSS_TABLE` |
@@ -264,6 +262,10 @@ net, results = run_s1_baseline_powerflow(net=net)   # results["system_stats"] �
 python -m uvicorn webapi.main:app --reload --port 8126
 # API 文件:http://127.0.0.1:8126/docs
 ```
+
+**登入**:除 `/api/health`、`/api/login`、造訪計數外,所有 API 都要登入 (`webapi/auth.py`)。
+密碼只放環境變數 `AUTH_ADMIN_PASSWORD` (admin)、`AUTH_GA_PASSWORD` (ga),各至少 8 字;沒設就無法登入。
+本機開發先執行 `$env:AUTH_ADMIN_PASSWORD = "自訂密碼"`;Docker 寫在 `.env`;Render 寫在後端服務的 Environment。改密碼後所有人需重新登入。
 
 啟動時 `engine.build_base()` 建網 + 跑潮流一次,結果快取於 `state`(唯讀),由各 route 共用。
 

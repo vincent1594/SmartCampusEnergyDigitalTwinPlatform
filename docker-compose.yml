@@ -34,6 +34,9 @@ services:
     environment:
       DATABASE_URL: postgresql://campus:${POSTGRES_PASSWORD:-campus}@db:5432/campus
       PORT: "8126"
+      # 登入密碼 (各至少 8 字;未設定則無法登入)
+      AUTH_ADMIN_PASSWORD: ${AUTH_ADMIN_PASSWORD:-}
+      AUTH_GA_PASSWORD: ${AUTH_GA_PASSWORD:-}
       # 用電小助手 (預設關閉):.env 設 ASSISTANT_ENABLED=1 才啟用;模型跑在主機的 Ollama
       ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-}
       ASSISTANT_MODEL: ${ASSISTANT_MODEL:-qwen3:8b}

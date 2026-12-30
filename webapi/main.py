@@ -5,10 +5,11 @@ from contextlib import asynccontextmanager
 
 from functools import lru_cache
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
-from webapi import state
+from webapi import auth, state
 from webapi.config import FRONTEND_ORIGINS
 from webapi.routes import analytics, assets, assistant, buildings, dashboard, demand, eui, feedback, powerflow, scenario, settings, topology, tree
 
@@ -54,6 +55,7 @@ app = FastAPI(
     version="1.4.0",
     description="Campus Electrical Digital Twin V1 — Pandapower 為底層計算引擎,對外只暴露業務語意欄位。",
     lifespan=lifespan,
+    dependencies=[Depends(auth.require_user)],   # 全站預設要登入;例外見 auth.PUBLIC
 )
 
 # 開發階段允許前端 (Vite 預設 5173) 跨域
@@ -64,6 +66,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.add_middleware(GZipMiddleware, minimum_size=2000)   # 日曲線 24h 快照約 0.5 MB,壓縮後再傳
+
+app.include_router(auth.router)
 app.include_router(dashboard.router)
 app.include_router(buildings.router)
 app.include_router(assets.router)

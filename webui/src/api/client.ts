@@ -33,7 +33,7 @@ import type {
   TreeTarget,
   VcbDetail,
   VisitStats, MeterReport, NorthMeterReport, N1Report, ShortCircuitParams, ShortCircuitReport, DayOption, DayOptions } from "./types";
-import { asset } from "../lib/asset";
+import { clearSession, getSession, type Session } from "../auth/session";
 // 開發時用相對路徑 → 由 Vite proxy 轉到本機後端 (127.0.0.1:8126)。
 // 正式版讀 VITE_API_BASE_URL:Render(.env.production)= Render 後端;
 // Docker compose(.env.docker)= 空字串 → 相對路徑,由 nginx 反代 /api 到 api 容器。
@@ -59,40 +59,24 @@ export function setNetwork(id: string): void {
 // 網路範圍端點前綴:在呼叫當下取用 currentNetwork
 const napi = (path: string) => `/api/${currentNetwork}${path}`;
 
-async function get<T>(path: string): Promise<T> {
-  const res = await fetch(`${API_BASE_URL}${path}`);
+async function request<T>(path: string, method = "GET", payload?: unknown): Promise<T> {
+  const token = getSession()?.token;
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (payload !== undefined) headers["Content-Type"] = "application/json";
+  const res = await fetch(`${API_BASE_URL}${path}`, { method, headers, body: payload === undefined ? undefined : JSON.stringify(payload) });
   if (!res.ok) {
+    // 憑證過期 / 密碼已改 → 回登入畫面 (期間若已重新登入則不清掉新的)
+    if (res.status === 401 && token && getSession()?.token === token) { clearSession(); window.location.reload(); }
     const body = await res.json().catch(() => ({}));
-    throw new Error((body as { detail?: string }).detail || `HTTP ${res.status}`);
+    const detail = (body as { detail?: unknown }).detail;
+    throw new Error(typeof detail === "string" ? detail : `HTTP ${res.status}`);
   }
   return res.json() as Promise<T>;
 }
-
-async function post<T>(path: string, payload: unknown): Promise<T> {
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error((body as { detail?: string }).detail || `HTTP ${res.status}`);
-  }
-  return res.json() as Promise<T>;
-}
-
-async function put<T>(path: string, payload: unknown): Promise<T> {
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error((body as { detail?: string }).detail || `HTTP ${res.status}`);
-  }
-  return res.json() as Promise<T>;
-}
+const get = <T,>(path: string) => request<T>(path);
+const post = <T,>(path: string, payload: unknown) => request<T>(path, "POST", payload);
+const put = <T,>(path: string, payload: unknown) => request<T>(path, "PUT", payload);
 
 export interface MeasurementQuality {
   start: string; end: string; hours: number; gap_hours: number; meters: number; readings: number;
@@ -101,6 +85,7 @@ export interface MeasurementQuality {
 }
 
 export const api = {
+  login: (user: string, password: string) => post<Session>("/api/login", { user, password }),
   // 可切換的電網清單 (全域;供南/北切換器)
   networks: () => get<{ id: string; name: string }[]>("/api/networks"),
   // ── 以下為「網路範圍」端點:路徑帶 /api/{network}/... ──
@@ -137,17 +122,10 @@ export const api = {
   powerflow: () => get<PowerFlowResult>(napi("/powerflow")),
   runScenario: (req: ScenarioRequest) => post<ScenarioComparison>(napi("/scenario/run"), req),
   planSimulate: (req: PlanSimulateRequest) => post<PlanSimulateResult>(napi("/scenario/plan-simulate"), req),
-  // 日曲線 24h 快照:未指定日期 = 尖峰日 (北網有預算好的靜態檔,瞬間);指定日期或其餘網走 API
+  // 日曲線 24h 快照:未指定日期 = 尖峰日 (後端啟動時已預先算好)
   forecastDay: async (date?: string): Promise<{ date: string; peak_hour: number; base_hour?: number | null; snapshots: PowerFlowResult[] }> => {
     type FD = { date: string; peak_hour: number; base_hour?: number | null; snapshots: PowerFlowResult[] };
     if (date) return get<FD>(napi(`/scenario/forecast-day?date=${encodeURIComponent(date)}`));
-    if (currentNetwork === "north") {
-      try {
-        // no-store:強制跳過瀏覽器快取,避免沿用舊版靜態檔(否則日曲線母線潮流吃到無 bus_flows 的舊資料)
-        const r = await fetch(asset("forecast-day.json"), { cache: "no-store" });
-        if (r.ok) return (await r.json()) as FD;
-      } catch { /* 靜態檔讀取失敗 → 退回 API */ }
-    }
     return get<FD>(napi("/scenario/forecast-day"));
   },
   forecastDayDates: () => get<DayOptions>(napi("/scenario/forecast-day/dates")),
@@ -156,15 +134,9 @@ export const api = {
   measurementQuality: () => get<Record<string, MeasurementQuality>>("/api/measurements/quality"),
   campusDayCurve: () => get<{ default: string; days: DayOption[]; networks: string[] }>("/api/campus/day-curve"),
   forecastDayDatesOf: (net: string) => get<DayOptions>(`/api/${net}/scenario/forecast-day/dates`),
-  // 指定電網某日 24h 快照 (全校雙曲線用);北網且為靜態檔那天 → 用靜態檔 (瞬間)
+  // 指定電網某日 24h 快照 (全校雙曲線用)
   forecastDayOf: async (net: string, date: string): Promise<{ date: string; peak_hour: number; base_hour?: number | null; snapshots: PowerFlowResult[] }> => {
     type FD = { date: string; peak_hour: number; base_hour?: number | null; snapshots: PowerFlowResult[] };
-    if (net === "north") {
-      try {
-        const r = await fetch(asset("forecast-day.json"), { cache: "no-store" });
-        if (r.ok) { const j = (await r.json()) as FD; if (j.date === date) return j; }
-      } catch { /* 退回 API */ }
-    }
     return get<FD>(`/api/${net}/scenario/forecast-day?date=${encodeURIComponent(date)}`);
   },
   demand: (contractKw?: number, rate?: number) => {
