@@ -34,7 +34,7 @@ cd SmartCampusEnergyDigitalTwinPlatform   # 或 clone 下來的資料夾名
 
 # 2) 設定環境變數（密碼、port）
 cp .env.example .env
-nano .env                 # 改掉 POSTGRES_PASSWORD,並設定登入密碼 AUTH_ADMIN_PASSWORD / AUTH_GA_PASSWORD (各至少 12 字,沒設無法登入);預設 WEB_PORT=10600、要吃 80 port 就改 80
+nano .env                 # 改掉 POSTGRES_PASSWORD,並設定登入密碼 AUTH_ADMIN_PASSWORD / AUTH_GA_PASSWORD (各至少 8 字,沒設無法登入);預設 WEB_PORT=10600、要吃 80 port 就改 80
 
 # 3) 建置並啟動（首次約 5–10 分鐘:裝相依 + 建模）
 docker compose up --build -d

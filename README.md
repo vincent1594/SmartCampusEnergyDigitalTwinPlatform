@@ -264,7 +264,7 @@ python -m uvicorn webapi.main:app --reload --port 8126
 ```
 
 **登入**:除 `/api/health`、`/api/login`、造訪計數外,所有 API 都要登入 (`webapi/auth.py`)。
-密碼只放環境變數 `AUTH_ADMIN_PASSWORD` (admin)、`AUTH_GA_PASSWORD` (ga),各至少 12 字;沒設就無法登入。
+密碼只放環境變數 `AUTH_ADMIN_PASSWORD` (admin)、`AUTH_GA_PASSWORD` (ga),各至少 8 字;沒設就無法登入。
 本機開發先執行 `$env:AUTH_ADMIN_PASSWORD = "自訂密碼"`;Docker 寫在 `.env`;Render 寫在後端服務的 Environment。改密碼後所有人需重新登入。
 
 啟動時 `engine.build_base()` 建網 + 跑潮流一次,結果快取於 `state`(唯讀),由各 route 共用。

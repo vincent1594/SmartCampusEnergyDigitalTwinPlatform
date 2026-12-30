@@ -1,6 +1,6 @@
 """登入驗證 (後端把關)。
 
-密碼只放環境變數:AUTH_ADMIN_PASSWORD (管理者 admin)、AUTH_GA_PASSWORD (總務處 ga),各至少 12 字。
+密碼只放環境變數:AUTH_ADMIN_PASSWORD (管理者 admin)、AUTH_GA_PASSWORD (總務處 ga),各至少 8 字。
 沒設定或太短 → 該帳號不能登入 (預設拒絕,不會退回任何內建密碼)。
 
 登入成功發一張簽章憑證 (帳號.到期時間.簽章),前端每次請求以 Authorization: Bearer 帶上,後端不存狀態。
@@ -21,7 +21,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 ACCOUNTS = {"admin": ("管理者", "AUTH_ADMIN_PASSWORD"), "ga": ("總務處", "AUTH_GA_PASSWORD")}
-MIN_LEN = 12
+MIN_LEN = 8
 TTL_S = 30 * 24 * 3600
 # 不需登入的 (方法, 路徑):健康檢查、登入、造訪計數 (只回彙總數字)
 PUBLIC = {("GET", "/api/health"), ("POST", "/api/login"), ("POST", "/api/visit")}
