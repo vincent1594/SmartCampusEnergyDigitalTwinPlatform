@@ -687,3 +687,50 @@ class MeterReport(BaseModel):
     base_timestamp: str
     rows: list[MeterMappingRow]
     quality: dict
+
+
+# ---------- 用電小助手 (本機展示版) ----------
+class AssistantContext(BaseModel):
+    """上一輪對話的狀態;由前端原樣帶回,後端不保存對話。"""
+    pending: Optional[str] = Field(None, max_length=700)            # 還缺資訊的問題;補答後合併成一句重新理解
+    awaiting: Optional[Literal["building", "kw", "kva"]] = None    # 正在等使用者補哪一項
+    building: Optional[str] = Field(None, max_length=60)            # 上一題談的負載點 (供「那加 100kW 呢」)
+
+
+class AssistantRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=400)
+    context: Optional[AssistantContext] = None
+
+
+class AssistantOption(BaseModel):
+    label: str
+    message: str             # 點選後送出的完整問題
+
+
+class AssistantRow(BaseModel):
+    label: str
+    value: str
+
+
+class AssistantLink(BaseModel):
+    path: str                # 前端路由
+    label: str
+
+
+class AssistantReply(BaseModel):
+    kind: Literal["result", "info", "ask", "help"]
+    intent: str = "other"
+    level: Optional[Literal["ok", "warn", "bad", "info"]] = None   # 結論等級:由程式依門檻判定
+    understood: Optional[str] = None   # 我的理解 (供使用者核對)
+    title: str
+    text: str = ""
+    rows: list[AssistantRow] = []
+    notes: list[str] = []
+    options: list[AssistantOption] = []
+    link: Optional[AssistantLink] = None
+    context: Optional[AssistantContext] = None
+
+
+class AssistantStatus(BaseModel):
+    enabled: bool
+    online: bool

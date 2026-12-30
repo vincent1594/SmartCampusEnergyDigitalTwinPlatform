@@ -591,3 +591,21 @@ export interface NorthMeterReport {
 // 日負載曲線可選日期 (GET /api/{net}/scenario/forecast-day/dates)
 export interface DayOption { date: string; peak_kw: number; peak_hour: number; adjusted: boolean }
 export interface DayOptions { default: string; days: DayOption[] }
+
+// ---------- 用電小助手 (本機展示版) ----------
+export interface AssistantContext {
+  pending?: string | null; awaiting?: "building" | "kw" | "kva" | null; building?: string | null;
+}
+export interface AssistantReply {
+  kind: "result" | "info" | "ask" | "help";
+  level?: "ok" | "warn" | "bad" | "info" | null;
+  understood?: string | null;
+  title: string;
+  text: string;
+  rows: { label: string; value: string }[];
+  notes: string[];
+  options: { label: string; message: string }[];
+  link?: { path: string; label: string } | null;
+  context?: AssistantContext | null;
+}
+export interface AssistantStatus { enabled: boolean; online: boolean }

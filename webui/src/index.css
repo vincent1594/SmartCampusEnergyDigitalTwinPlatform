@@ -137,3 +137,14 @@ body.rt-resizing, body.rt-resizing * { cursor: col-resize !important; user-selec
 @container (max-height: 560px) { .sp-env { display: none !important; } }
 @container (max-width: 280px) { .sp-hide-narrow { display: none !important; } }   /* 1024 寬螢幕左欄縮到 250px */
 @container (max-height: 470px) { .sp-hide-short { display: none !important; } .sp-curve { min-height: 130px; } }
+
+/* 用電小助手:按鈕平時貼右緣只露出一部分 (頁面邊界留白內,不蓋文字),滑過或聚焦才整顆滑出 */
+.assistant-fab.ant-float-btn { inset-inline-end: -14px; inset-block-end: 24px; transition: inset-inline-end .15s; }
+.assistant-fab.ant-float-btn:hover, .assistant-fab.ant-float-btn:focus-visible { inset-inline-end: 8px; }
+@media (hover: none) { .assistant-fab.ant-float-btn { inset-inline-end: 8px; } }   /* 觸控裝置沒有滑過狀態 */
+.assistant-panel {
+  position: fixed; right: 20px; bottom: 20px; z-index: 900;
+  width: min(390px, calc(100vw - 24px)); height: min(600px, calc(100vh - 76px));
+  display: flex; flex-direction: column; overflow: hidden;
+  background: #fff; color: #222; border-radius: 10px; box-shadow: 0 12px 40px rgba(0, 20, 50, .28);
+}

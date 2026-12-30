@@ -1,5 +1,8 @@
 // 極簡 API client。開發時 /api 由 Vite proxy 轉到後端 (見 vite.config.ts)。
 import type {
+  AssistantContext,
+  AssistantReply,
+  AssistantStatus,
   BillRequest,
   BuildingDetail,
   BuildingSummary,
@@ -201,6 +204,9 @@ export const api = {
     post<FeedbackResult>("/api/feedback", { visitor_id: visitorId, rating, comment, role }),
   myFeedback: (visitorId: string) => get<MyFeedback | null>(`/api/feedback/mine?visitor_id=${encodeURIComponent(visitorId)}`),
   feedbackList: (limit = 100) => get<FeedbackList>(`/api/feedback?limit=${limit}`),
+  assistantStatus: () => get<AssistantStatus>("/api/assistant/status"),
+  assistantChat: (message: string, context: AssistantContext | null) =>
+    post<AssistantReply>("/api/assistant/chat", { message, context }),
   health: () => get<{ status: string }>("/api/health"),
   putSettings: (values: Record<string, unknown>, by = "") => put<Record<string, unknown>>("/api/settings", { values, by }),
 };
