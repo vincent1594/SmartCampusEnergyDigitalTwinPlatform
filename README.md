@@ -78,8 +78,9 @@ python -m networks.north.analysis.xgb_forecast
 
 ## 用電小助手 (本機展示版)
 
-右下角對話按鈕,用中文問「增設用電會不會過載 / 還能加多少 / 由哪台變壓器供電」。**預設關閉**,線上部署不設環境變數就不會出現。
-地端模型只負責把問題整理成「哪一棟、多少 kW」;潮流計算、結論與門檻 (80% / 100% / 0.95 pu,暫定) 都由 `webapi/services/assistant_service.py` 決定。
+頂端選單列的「用電小助手」按鈕,用中文問網站上的各種功能 (現況、設備、增設模擬、故障、短路、契約與電費、用電強度、行事曆、名詞與操作說明)。**預設關閉**,線上部署不設環境變數就不會出現。
+地端模型只負責判斷問題類別;數字、結論與門檻 (80% / 100% / 0.95 pu,暫定) 都由程式決定:`assistant_parse.py` 取出建物 / kW / 日期,`assistant_answers.py` 呼叫既有服務並組句。
+新增一類問題:在 `assistant_answers.HANDLERS` 加 handler,並在 `assistant_service._PROMPT` 加一行說明。
 
 ```powershell
 ollama pull qwen3:8b                 # 首次:先安裝 Ollama 再下載模型 (約 5 GB)

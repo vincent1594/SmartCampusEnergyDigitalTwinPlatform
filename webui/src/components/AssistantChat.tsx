@@ -1,14 +1,24 @@
-// 用電小助手 (本機展示版) —— 右下角浮動按鈕 + 對話面板。
+// 用電小助手 (本機展示版) —— 開關在頂端選單列;面板停靠右側,頁面內容讓位,不蓋住文字。
 // 後端未啟用 (線上部署) 時整個元件不出現。模型只負責聽懂問題;結論與數字由後端潮流計算產生。
 import { CloseOutlined, RobotOutlined, SendOutlined } from "@ant-design/icons";
-import { Button, FloatButton, Input, Spin } from "antd";
+import { Button, Input, Spin } from "antd";
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import type { AssistantContext, AssistantReply } from "../api/types";
 
 type Msg = { id: number; me: true; text: string } | { id: number; me: false; reply?: AssistantReply; error?: string };
 
-const EXAMPLES = ["A棟加200kW充電樁會過載嗎?", "J棟還能增加多少用電?", "行政大樓由哪台變壓器供電?"];
+// 可以問的範圍;每類兩個例子,點了就送出
+const TOPICS: [string, string[]][] = [
+  ["用電現況", ["全校用電狀況如何?", "哪台變壓器負載最高?"]],
+  ["查建物與設備", ["行政大樓由哪台變壓器供電?", "哪幾台變壓器該優先換?"]],
+  ["增設與規劃", ["A棟加200kW會過載嗎?", "J棟還能增加多少用電?", "T棟裝100kW太陽能會怎樣?"]],
+  ["故障與安全", ["哪個設備故障影響最大?", "哪裡的遮斷容量不足?"]],
+  ["契約與電費", ["契約容量訂多少最划算?", "2023年6月電費多少?"]],
+  ["用電分析", ["哪棟用電強度最高?", "考試週用電會變多嗎?"]],
+  ["說明", ["什麼是負載率?", "怎麼下載報表?"]],
+];
 const LEVEL = {
   ok: { bg: "#f6ffed", border: "#b7eb8f", color: "#237804" },
   warn: { bg: "#fffbe6", border: "#ffe58f", color: "#ad4e00" },
@@ -17,7 +27,8 @@ const LEVEL = {
 };
 let seq = 0;
 
-function Reply({ r, active, onPick }: { r: AssistantReply; active: boolean; onPick: (id: string, label: string) => void }) {
+function Reply({ r, active, onPick }: { r: AssistantReply; active: boolean; onPick: (message: string, label: string) => void }) {
+  const navigate = useNavigate();
   const lv = r.level ? LEVEL[r.level] : null;
   return (
     <>
@@ -26,14 +37,14 @@ function Reply({ r, active, onPick }: { r: AssistantReply; active: boolean; onPi
         <div style={{ fontWeight: 700, fontSize: lv ? 16 : 14, color: lv?.color }}>{r.title}</div>
         {r.text && <div style={{ fontSize: 13 }}>{r.text}</div>}
       </div>
-      {r.rows.map((x) => (
-        <div key={x.label} style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "5px 0", borderBottom: "1px solid #f0f0f0" }}>
-          <span style={{ color: "#666" }}>{x.label}</span><span className="num-tab" style={{ textAlign: "right" }}>{x.value}</span>
+      {r.rows.map((x, i) => (
+        <div key={i} style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "5px 0", borderBottom: "1px solid #f0f0f0" }}>
+          <span style={{ color: "#666", flex: "0 1 auto", minWidth: "35%" }}>{x.label}</span><span className="num-tab" style={{ textAlign: "right" }}>{x.value}</span>
         </div>
       ))}
       {r.options.length > 0 && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
-          {r.options.map((o) => <Button key={o.id} size="small" disabled={!active} onClick={() => onPick(o.id, o.label)}>{o.label}</Button>)}
+          {r.options.map((o) => <Button key={o.label} size="small" disabled={!active} style={{ height: "auto", whiteSpace: "normal", textAlign: "left" }} onClick={() => onPick(o.message, o.label)}>{o.label}</Button>)}
         </div>
       )}
       {r.notes.length > 0 && (
@@ -41,23 +52,23 @@ function Reply({ r, active, onPick }: { r: AssistantReply; active: boolean; onPi
           {r.notes.map((n) => <li key={n}>{n}</li>)}
         </ul>
       )}
+      {r.link && <Button type="link" size="small" style={{ padding: 0, marginTop: 6 }} onClick={() => navigate(r.link!.path)}>{r.link.label}</Button>}
     </>
   );
 }
 
-export default function AssistantChat() {
-  const [enabled, setEnabled] = useState(false);
+export default function AssistantChat({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [online, setOnline] = useState(false);
-  const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const ctx = useRef<AssistantContext | null>(null);
   const end = useRef<HTMLDivElement>(null);
 
-  // 載入時、以及每次打開面板時確認狀態 (Ollama 可能中途開關)
+  // 每次打開面板時確認狀態 (Ollama 可能中途開關);版面寬度改變,通知地圖 / 圖表重算尺寸
   useEffect(() => {
-    api.assistantStatus().then((s) => { setEnabled(s.enabled); setOnline(s.online); }).catch(() => setOnline(false));
+    window.dispatchEvent(new Event("resize"));
+    if (open) api.assistantStatus().then((s) => setOnline(s.online)).catch(() => setOnline(false));
   }, [open]);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [msgs, busy]);
 
@@ -77,25 +88,28 @@ export default function AssistantChat() {
     } finally { setBusy(false); }
   };
 
-  if (!enabled) return null;
-  if (!open) return <FloatButton type="primary" icon={<RobotOutlined />} tooltip="用電小助手" aria-label="開啟用電小助手" onClick={() => setOpen(true)} style={{ insetInlineEnd: 24, insetBlockEnd: 24 }} />;
+  if (!open) return null;
 
   return (
-    <div role="dialog" aria-label="用電小助手" style={{ position: "fixed", right: 20, bottom: 20, zIndex: 900, width: "min(390px, calc(100vw - 24px))", height: "min(600px, calc(100vh - 76px))",
-      display: "flex", flexDirection: "column", background: "#fff", color: "#222", borderRadius: 10, overflow: "hidden", boxShadow: "0 12px 40px rgba(0,20,50,.28)" }}>
+    <aside className="assistant-panel" aria-label="用電小助手">
       <div style={{ background: "#001529", color: "#fff", padding: "9px 14px", display: "flex", alignItems: "center", gap: 8 }}>
         <RobotOutlined /><b>用電小助手</b>
         <span style={{ fontSize: 12, color: online ? "#95de64" : "#ffa39e" }}>{online ? "可使用" : "目前離線"}</span>
-        <Button type="text" size="small" aria-label="關閉" icon={<CloseOutlined />} onClick={() => setOpen(false)} style={{ color: "#fff", marginLeft: "auto" }} />
+        <Button type="text" size="small" aria-label="關閉" icon={<CloseOutlined />} onClick={onClose} style={{ color: "#fff", marginLeft: "auto" }} />
       </div>
 
       <div aria-live="polite" style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: 12, background: "#f4f6fb" }}>
         {msgs.length === 0 && (
           <div style={{ fontSize: 13.5, lineHeight: 1.7 }}>
-            可以問我增設用電會不會過載、某棟還能加多少,或由哪台變壓器供電。
-            <div style={{ display: "grid", gap: 6, marginTop: 10 }}>
-              {EXAMPLES.map((q) => <Button key={q} disabled={!online || busy} onClick={() => send(q)} style={{ textAlign: "left", justifyContent: "flex-start" }}>{q}</Button>)}
-            </div>
+            網站上的功能都可以直接問,點例子或自己輸入。
+            {TOPICS.map(([t, qs]) => (
+              <div key={t} style={{ marginTop: 10 }}>
+                <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 4 }}>{t}</div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {qs.map((q) => <Button key={q} size="small" disabled={!online || busy} onClick={() => send(q)}>{q}</Button>)}
+                </div>
+              </div>
+            ))}
           </div>
         )}
         {msgs.map((m, i) => (
@@ -120,6 +134,6 @@ export default function AssistantChat() {
           <Button type="primary" aria-label="送出" icon={<SendOutlined />} loading={busy} disabled={!text.trim()} onClick={() => send(text)} />
         </div>
       </div>
-    </div>
+    </aside>
   );
 }

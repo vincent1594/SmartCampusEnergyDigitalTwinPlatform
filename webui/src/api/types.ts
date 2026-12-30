@@ -594,8 +594,7 @@ export interface DayOptions { default: string; days: DayOption[] }
 
 // ---------- 用電小助手 (本機展示版) ----------
 export interface AssistantContext {
-  intent?: string | null; building_id?: string | null; add_kw?: number | null;
-  awaiting?: "building" | "kw" | null; whole?: boolean;
+  pending?: string | null; awaiting?: "building" | "kw" | "kva" | null; building?: string | null;
 }
 export interface AssistantReply {
   kind: "result" | "info" | "ask" | "help";
@@ -605,7 +604,8 @@ export interface AssistantReply {
   text: string;
   rows: { label: string; value: string }[];
   notes: string[];
-  options: { id: string; label: string }[];
+  options: { label: string; message: string }[];
+  link?: { path: string; label: string } | null;
   context?: AssistantContext | null;
 }
 export interface AssistantStatus { enabled: boolean; online: boolean }

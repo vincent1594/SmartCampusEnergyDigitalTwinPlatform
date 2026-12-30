@@ -1,10 +1,10 @@
 import {
   AlertOutlined, ApartmentOutlined, AppstoreOutlined, BarChartOutlined, DashboardOutlined,
   DownOutlined, EnvironmentOutlined, FileTextOutlined, FundProjectionScreenOutlined,
-  HomeOutlined, SafetyCertificateOutlined, ThunderboltOutlined, UserOutlined,
+  HomeOutlined, RobotOutlined, SafetyCertificateOutlined, ThunderboltOutlined, UserOutlined,
 } from "@ant-design/icons";
-import { Layout, Menu, Popover, Space, message } from "antd";
-import { useEffect } from "react";
+import { Button, Layout, Menu, Popover, Space, message } from "antd";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { ReactNode } from "react";
 import { api } from "../api/client";
@@ -38,6 +38,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const topSelected = topNav.find((i) => i.key === pathname)?.key ?? "/";
 
+  // 用電小助手:後端未啟用 (線上部署) 時按鈕不出現
+  const [assistant, setAssistant] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  useEffect(() => { api.assistantStatus().then((s) => setAssistant(s.enabled)).catch(() => undefined); }, []);
+
   // 冷啟動提示:後端閒置會休眠,首次喚醒約 30–60 秒。慢於 3.5s 才顯示「喚醒中」提示,回應即消。
   useEffect(() => {
     let done = false;
@@ -58,6 +63,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           items={topNav.map((i) => ({ key: i.key, icon: topIcon[i.key], label: i.label }))}
           style={{ flex: 1, minWidth: 0, background: "transparent", borderBottom: "none", marginInlineStart: 113 }} />
         <Space size={18} style={{ color: "#fff" }}>
+          {assistant && <Button size="small" type="primary" icon={<RobotOutlined />} aria-expanded={chatOpen} onClick={() => setChatOpen((v) => !v)}>用電小助手</Button>}
           <a onClick={() => { localStorage.removeItem("bg_intro_date"); window.location.reload(); }}
             style={{ color: "rgba(255,255,255,0.65)", fontSize: 12 }} title="重新播放通電序列開場">重看開場</a>
           <Popover trigger="click" placement="bottomRight" content={<AccountPanel />} destroyTooltipOnHide>
@@ -68,10 +74,12 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         </Space>
       </Header>
 
-      <Content style={{ margin: 10, flex: 1, minHeight: 0, overflow: "auto" }}>
-        {children}
-      </Content>
-      <AssistantChat />
+      <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
+        <Content style={{ margin: 10, flex: 1, minWidth: 0, minHeight: 0, overflow: "auto" }}>
+          {children}
+        </Content>
+        <AssistantChat open={chatOpen} onClose={() => setChatOpen(false)} />
+      </div>
     </Layout>
   );
 }
