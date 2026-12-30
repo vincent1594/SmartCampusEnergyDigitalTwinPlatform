@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from webapi import state
 from webapi.config import FRONTEND_ORIGINS
-from webapi.routes import analytics, assets, buildings, dashboard, demand, eui, feedback, powerflow, scenario, settings, topology, tree
+from webapi.routes import analytics, assets, assistant, buildings, dashboard, demand, eui, feedback, powerflow, scenario, settings, topology, tree
 
 
 @asynccontextmanager
@@ -76,6 +76,7 @@ app.include_router(tree.router)
 app.include_router(analytics.router)
 app.include_router(settings.router)
 app.include_router(feedback.router)
+app.include_router(assistant.router)
 
 
 @app.get("/api/networks", tags=["networks"])

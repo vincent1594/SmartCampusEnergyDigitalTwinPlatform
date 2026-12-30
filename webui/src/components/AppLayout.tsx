@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { api } from "../api/client";
 import { asset } from "../lib/asset";
 import AccountPanel from "./AccountPanel";
+import AssistantChat from "./AssistantChat";
 
 const { Header, Content } = Layout;
 
@@ -70,6 +71,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       <Content style={{ margin: 10, flex: 1, minHeight: 0, overflow: "auto" }}>
         {children}
       </Content>
+      <AssistantChat />
     </Layout>
   );
 }
