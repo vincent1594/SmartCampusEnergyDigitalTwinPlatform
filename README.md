@@ -88,6 +88,9 @@ python -m uvicorn webapi.main:app --port 8126
 cd webui; npm run dev                # 另開一個視窗 → http://localhost:5173
 ```
 
+Docker 版 (Docker Desktop):`.env` 加一行 `ASSISTANT_ENABLED=1`,再 `docker compose up -d` → http://localhost:10600。
+同網段的人若連得到 10600 也能使用小助手,不展示時請移除該行。
+
 ---
 
 ## 平台基準電網 (SCENARIOS)
