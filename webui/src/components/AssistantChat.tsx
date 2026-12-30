@@ -1,8 +1,9 @@
-// 用電小助手 (本機展示版) —— 開關在頂端選單列;面板停靠右側,頁面內容讓位,不蓋住文字。
+// 用電小助手 (本機展示版) —— 右下角浮動按鈕 + 對話面板;面板可拖標題列移開,避免蓋住要看的內容。
 // 後端未啟用 (線上部署) 時整個元件不出現。模型只負責聽懂問題;結論與數字由後端潮流計算產生。
 import { CloseOutlined, RobotOutlined, SendOutlined } from "@ant-design/icons";
-import { Button, Input, Spin } from "antd";
+import { Button, FloatButton, Input, Spin } from "antd";
 import { useEffect, useRef, useState } from "react";
+import type { PointerEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import type { AssistantContext, AssistantReply } from "../api/types";
@@ -57,7 +58,10 @@ function Reply({ r, active, onPick }: { r: AssistantReply; active: boolean; onPi
   );
 }
 
-export default function AssistantChat({ open, onClose }: { open: boolean; onClose: () => void }) {
+export default function AssistantChat() {
+  const [enabled, setEnabled] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState({ x: 0, y: 0 });   // 面板被拖離右下角的位移
   const [online, setOnline] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
@@ -65,10 +69,9 @@ export default function AssistantChat({ open, onClose }: { open: boolean; onClos
   const ctx = useRef<AssistantContext | null>(null);
   const end = useRef<HTMLDivElement>(null);
 
-  // 每次打開面板時確認狀態 (Ollama 可能中途開關);版面寬度改變,通知地圖 / 圖表重算尺寸
+  // 載入時、以及每次打開面板時確認狀態 (Ollama 可能中途開關)
   useEffect(() => {
-    window.dispatchEvent(new Event("resize"));
-    if (open) api.assistantStatus().then((s) => setOnline(s.online)).catch(() => setOnline(false));
+    api.assistantStatus().then((s) => { setEnabled(s.enabled); setOnline(s.online); }).catch(() => setOnline(false));
   }, [open]);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [msgs, busy]);
 
@@ -88,14 +91,29 @@ export default function AssistantChat({ open, onClose }: { open: boolean; onClos
     } finally { setBusy(false); }
   };
 
-  if (!open) return null;
+  // 拖曳標題列移動面板,限制在視窗內
+  const drag = (e: PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest("button")) return;
+    const bar = e.currentTarget, box = bar.parentElement!.getBoundingClientRect();
+    const { clientX, clientY, pointerId } = e;
+    bar.setPointerCapture(pointerId);
+    const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+    bar.onpointermove = (m) => setPos({
+      x: pos.x + clamp(m.clientX - clientX, -box.left, window.innerWidth - box.right),
+      y: pos.y + clamp(m.clientY - clientY, 44 - box.top, window.innerHeight - box.bottom),
+    });
+    bar.onpointerup = bar.onpointercancel = () => { bar.onpointermove = null; };
+  };
+
+  if (!enabled) return null;
+  if (!open) return <FloatButton className="assistant-fab" type="primary" icon={<RobotOutlined />} tooltip="用電小助手" aria-label="開啟用電小助手" onClick={() => { setPos({ x: 0, y: 0 }); setOpen(true); }} />;
 
   return (
-    <aside className="assistant-panel" aria-label="用電小助手">
-      <div style={{ background: "#001529", color: "#fff", padding: "9px 14px", display: "flex", alignItems: "center", gap: 8 }}>
+    <div role="dialog" className="assistant-panel" aria-label="用電小助手" style={{ transform: `translate(${pos.x}px, ${pos.y}px)` }}>
+      <div onPointerDown={drag} title="拖曳可移動" style={{ cursor: "move", touchAction: "none", userSelect: "none", background: "#001529", color: "#fff", padding: "9px 14px", display: "flex", alignItems: "center", gap: 8 }}>
         <RobotOutlined /><b>用電小助手</b>
         <span style={{ fontSize: 12, color: online ? "#95de64" : "#ffa39e" }}>{online ? "可使用" : "目前離線"}</span>
-        <Button type="text" size="small" aria-label="關閉" icon={<CloseOutlined />} onClick={onClose} style={{ color: "#fff", marginLeft: "auto" }} />
+        <Button type="text" size="small" aria-label="關閉" icon={<CloseOutlined />} onClick={() => setOpen(false)} style={{ color: "#fff", marginLeft: "auto" }} />
       </div>
 
       <div aria-live="polite" style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: 12, background: "#f4f6fb" }}>
@@ -134,6 +152,6 @@ export default function AssistantChat({ open, onClose }: { open: boolean; onClos
           <Button type="primary" aria-label="送出" icon={<SendOutlined />} loading={busy} disabled={!text.trim()} onClick={() => send(text)} />
         </div>
       </div>
-    </aside>
+    </div>
   );
 }
